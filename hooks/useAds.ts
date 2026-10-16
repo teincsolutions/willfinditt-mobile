@@ -18,6 +18,7 @@ import {
 import { router } from "expo-router";
 import { Alert, Linking, Share } from "react-native";
 import { toast } from "sonner-native";
+import { logAppContact } from "@/services/marketingAnalytics";
 import { AD_QUERY_KEYS, SELLER_QUERY_KEYS } from "./queryKeys";
 import { useAuth } from "./useAuth";
 
@@ -283,7 +284,10 @@ export const useAdActions = (ad?: Ad, seller?: SellerProfile) => {
       return;
     }
     const phoneNumber = ad?.contactPhone || ad?.user?.phone;
-    if (phoneNumber) Linking.openURL(`tel:${phoneNumber}`);
+    if (phoneNumber) {
+      logAppContact(ad?.id);
+      Linking.openURL(`tel:${phoneNumber}`);
+    }
   };
 
   const handleLogin = () => {

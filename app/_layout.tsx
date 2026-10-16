@@ -16,12 +16,17 @@ import {
     useSyncPushNotifications,
 } from "@/hooks/useOneNightNotifications";
 import { processPendingNotification } from "@/utils/notificationRouting";
+import { initMarketingAnalytics } from "@/services/marketingAnalytics";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect } from "react";
 import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import "react-native-reanimated";
 import { Toaster } from "sonner-native";
+
+// Facebook App Events for ad attribution (no-op until FB App ID configured
+// and the native SDK ships in the build).
+initMarketingAnalytics();
 
 // Keep the splash screen visible while we fetch resources
 // SplashScreen.preventAutoHideAsync();

@@ -11,6 +11,7 @@ import type {
 import { onLogout } from "@/utils/eventEmitter";
 import { storage } from "@/utils/mmkvStorage";
 import * as tokenManager from "@/utils/tokenManager";
+import { logAppRegistration } from "@/services/marketingAnalytics";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -129,6 +130,7 @@ export function useAuth() {
     onSuccess: (response) => {
       console.log("Registration successful:", response);
       tokenManager.setTokens(response.access_token, response.refresh_token);
+      logAppRegistration("email_phone");
       toast.success(response.message || "Registration Successful!");
     },
   });

@@ -9,6 +9,7 @@ import IconButton from "@/components/ui/IconButton";
 import { useInfiniteSavedAds, useSearchSuggestions } from "@/hooks/useAds";
 import { useRecentSearch } from "@/hooks/useRecentSearch";
 import { useTheme } from "@/hooks/useTheme";
+import { logAppSearch } from "@/services/marketingAnalytics";
 import { Ad, Suggestion } from "@/types";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Filter } from "iconsax-react-nativejs";
@@ -54,6 +55,7 @@ export default function SearchScreen() {
   // Handle search submission
   const handleSearchSubmit = () => {
     if (!query.trim()) return;
+    logAppSearch(query.trim());
 
     // Add to recent searches
     const suggestion: Suggestion = {

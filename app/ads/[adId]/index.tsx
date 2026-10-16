@@ -23,9 +23,10 @@ import BottomSheet from "@gorhom/bottom-sheet";
 import { formatDistanceToNow } from "date-fns";
 import { router, useLocalSearchParams } from "expo-router";
 import { Eye } from "iconsax-react-nativejs";
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import { Alert, Animated, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { logAppViewContent } from "@/services/marketingAnalytics";
 
 export default function AdDetailsScreen() {
   const { adId } = useLocalSearchParams() as { adId: string };
@@ -34,6 +35,15 @@ export default function AdDetailsScreen() {
 
   const { data: ad, isLoading } = useAd(adId, !!adId);
   const { user: currentUser, isAuthenticated } = useAuth();
+
+  // Attribution: ad viewed (fires once per ad).
+  const trackedViewRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (ad?.id && trackedViewRef.current !== ad.id) {
+      trackedViewRef.current = ad.id;
+      logAppViewContent({ contentId: ad.id, contentType: "product" });
+    }
+  }, [ad?.id]);
   const { data: ads } = useInfiniteAds({
     limit: 10,
     userId: ad?.userId,

@@ -17,6 +17,7 @@ import { router, Stack } from "expo-router";
 import React, { useState } from "react";
 import { Pressable, View } from "react-native";
 import AppText from "@/components/ui/AppText";
+import { logAppPostAd } from "@/services/marketingAnalytics";
 import { toast } from "sonner-native";
 
 export default function CreateAdScreen() {
@@ -70,6 +71,7 @@ export default function CreateAdScreen() {
       clearCategorySelection();
       clearLocationSelection();
       setDraft(null);
+      logAppPostAd(newAd.id);
 
       toast.success("Product created successfully!");
 

@@ -8,6 +8,9 @@ export default ({ config: expoConfig }) => {
   const oneNightNotifyApiKey =
     process.env.ONE_NIGHT_NOTIFY_API_KEY || "your-secure-api-key-here";
 
+  // Facebook App ID for App Events attribution (public identifier, safe to embed).
+  const fbAppId = process.env.EXPO_PUBLIC_FB_APP_ID || "";
+
   if (isEasBuild) {
     // When building with EAS, don't specify googleServicesFile
     // EAS will automatically use the files from secrets
@@ -20,6 +23,7 @@ export default ({ config: expoConfig }) => {
         extra: {
           ...config.expo.extra,
           ONE_NIGHT_NOTIFY_API_KEY: oneNightNotifyApiKey,
+          fbAppId,
         },
         android: {
           ...config.expo.android,
@@ -42,6 +46,7 @@ export default ({ config: expoConfig }) => {
         extra: {
           ...config.expo.extra,
           ONE_NIGHT_NOTIFY_API_KEY: oneNightNotifyApiKey,
+          fbAppId,
         },
         android: {
           ...config.expo.android,

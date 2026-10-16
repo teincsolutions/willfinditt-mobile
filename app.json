@@ -12,6 +12,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.willfinditt.willfinditt",
       "appleTeamId": "75F9X78QJ6",
+      "associatedDomains": ["applinks:willfinditt.com"],
       "entitlements": {
         "aps-environment": "development",
         "com.apple.developer.usernotifications.time-sensitive": true
@@ -40,7 +41,26 @@
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.WAKE_LOCK"
       ],
-      "package": "com.willfinditt.willfinditt"
+      "package": "com.willfinditt.willfinditt",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "willfinditt.com",
+              "pathPrefix": "/ads"
+            },
+            {
+              "scheme": "https",
+              "host": "willfinditt.com",
+              "pathPrefix": "/category"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "static",
