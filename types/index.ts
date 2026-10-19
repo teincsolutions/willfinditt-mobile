@@ -11,4 +11,5 @@ export * from "./chat";
 export * from "./location";
 export * from "./thread";
 export * from "./user";
+export * from "./homeBanner";
 
