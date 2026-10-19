@@ -21,27 +21,38 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useInfiniteSearchAds } from "@/hooks/useAds";
 import { useAuth } from "@/hooks/useAuth";
 import { useParentCategories } from "@/hooks/useCategories";
+import { useHomeBanners } from "@/hooks/useHomeBanners";
 import { useCityById } from "@/hooks/useLocations";
 import { useSearchFilters } from "@/hooks/useSearchFilters";
-import { Ad, AdSearchRequest, Promo } from "@/types";
+import { Ad, AdSearchRequest, HomeBanner } from "@/types";
 import { deduplicateAds } from "@/utils/deduplicate";
 import { router } from "expo-router";
 import { ActivityIndicator } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MasonryList from "reanimated-masonry-list";
 
-const promo: Promo[] = [
+const fallbackBanners: Array<HomeBanner & { source?: any }> = [
   {
+    id: "fallback-independence-sale",
     source: require("@/assets/images/woman-with-shopping-bags.png"),
     title: "Independence Sale is Here!",
     subtitle: "Get more for less from our sellers.",
-    color: "#FFE5E5",
+    backgroundColor: "#ef702a",
+    textColor: "#ffffff",
+    imageOverlay: true,
+    isActive: true,
+    sortOrder: 0,
   },
   {
+    id: "fallback-products-anywhere",
     source: require("@/assets/images/independence-square.png"),
     title: "Find products anywhere in Ghana",
-    positionRight: true,
     subtitle: "Choose your location to find items near you.",
+    backgroundColor: "#ef702a",
+    textColor: "#ffffff",
+    imageOverlay: true,
+    isActive: true,
+    sortOrder: 1,
   },
 ];
 
@@ -52,6 +63,8 @@ export default function HomeScreen() {
   const [showAllCategories, setShowAllCategories] = useState(false);
   const { cityId } = useSearchFilters();
   const { data: city } = useCityById(cityId!);
+  const { data: homeBanners = [] } = useHomeBanners();
+  const promos = homeBanners.length ? homeBanners : fallbackBanners;
   const { user } = useAuth();
   const [isVerificationBannerVisible, setIsVerificationBannerVisible] =
     useState(!user?.isVerified);
@@ -219,7 +232,7 @@ export default function HomeScreen() {
           )}
         />
         {/* SLIDER */}
-        <PromoSlider data={promo} />
+        <PromoSlider data={promos} />
         <AppView
           style={{
             backgroundColor: colors.background,
