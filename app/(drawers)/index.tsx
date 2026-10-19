@@ -33,26 +33,18 @@ import MasonryList from "reanimated-masonry-list";
 
 const fallbackBanners: Array<HomeBanner & { source?: any }> = [
   {
-    id: "fallback-independence-sale",
-    source: require("@/assets/images/woman-with-shopping-bags.png"),
-    title: "Independence Sale is Here!",
-    subtitle: "Get more for less from our sellers.",
+    id: "fallback-find-what-you-need",
+    title: "Find What You Need",
+    subtitle: "Discover amazing deals on new and used items from trusted sellers",
     backgroundColor: "#ef702a",
     textColor: "#ffffff",
     imageOverlay: true,
+    primaryCtaLabel: "Post an Ad",
+    primaryCtaUrl: "/ads/new",
+    secondaryCtaLabel: "Browse All",
+    secondaryCtaUrl: "/search",
     isActive: true,
     sortOrder: 0,
-  },
-  {
-    id: "fallback-products-anywhere",
-    source: require("@/assets/images/independence-square.png"),
-    title: "Find products anywhere in Ghana",
-    subtitle: "Choose your location to find items near you.",
-    backgroundColor: "#ef702a",
-    textColor: "#ffffff",
-    imageOverlay: true,
-    isActive: true,
-    sortOrder: 1,
   },
 ];
 
