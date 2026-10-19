@@ -18,6 +18,14 @@ export const categoryService = {
     return response.data;
   },
 
+  // Get category by slug (used by web deep links such as /category/cars)
+  getBySlug: async (slug: string): Promise<Category> => {
+    const response = await api.get<Category>(
+      `/api/v1/categories/slug/${encodeURIComponent(slug)}`
+    );
+    return response.data;
+  },
+
   // Get categories as tree structure
   getTree: async (): Promise<Category[]> => {
     const response = await api.get<Category[]>('/api/v1/categories/tree');

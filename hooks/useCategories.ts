@@ -50,3 +50,14 @@ export const useCategory = (id: string) => {
     gcTime: 30 * 60 * 1000,
   });
 };
+
+// Hook for a single category by slug (web deep links use slugs)
+export const useCategoryBySlug = (slug: string) => {
+  return useQuery({
+    queryKey: ["category", "slug", slug],
+    queryFn: () => categoryService.getBySlug(slug),
+    enabled: !!slug,
+    staleTime: 10 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  });
+};

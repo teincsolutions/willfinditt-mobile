@@ -56,6 +56,11 @@
               "scheme": "https",
               "host": "willfinditt.com",
               "pathPrefix": "/category"
+            },
+            {
+              "scheme": "https",
+              "host": "willfinditt.com",
+              "pathPrefix": "/search"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
