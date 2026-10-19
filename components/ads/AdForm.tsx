@@ -29,9 +29,9 @@ import { setNestedObjectValues, useFormik } from "formik";
 import React, { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Keyboard,
     KeyboardAvoidingView,
     Platform,
-    Pressable,
     ScrollView,
     View,
 } from "react-native";
@@ -788,12 +788,18 @@ export default function AdForm({
             padding: spacing.md,
             paddingBottom: insets.bottom + spacing.lg,
           }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onScrollBeginDrag={() => Keyboard.dismiss()}
         >
-          <Pressable
-            onPress={() => {
-              richEditorRef.current?.dismissKeyboard();
-            }}
-          >
+          {/*
+            Previously this was a <Pressable> that dismissed the keyboard on
+            press. It wrapped the whole form, including the WebView-based rich
+            editor, and swallowed the first tap meant for the editor - users
+            could not type until they tapped a toolbar action. Tap-to-dismiss is
+            now handled by the ScrollView (keyboardDismissMode="on-drag").
+          */}
+          <>
             {/* Images */}
             <AppView style={{ marginBottom: spacing.lg }}>
               <AdImageUploader
@@ -1117,7 +1123,7 @@ export default function AdForm({
                 />
               )}
             </AppView>
-          </Pressable>
+          </>
         </ScrollView>
       </KeyboardAvoidingView>
       {/*Bottom Sheets */}

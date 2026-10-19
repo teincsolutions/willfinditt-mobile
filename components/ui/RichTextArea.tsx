@@ -42,7 +42,23 @@ const RichTextArea = forwardRef<RichEditor, Props>(
     const { colors, spacing, radius, fontSizes } = useTheme();
     const editorRef = useRef<RichEditor>(null);
 
-    useImperativeHandle(ref, () => editorRef.current as RichEditor)
+    // Expose a stable handle that always delegates to the live editor instance.
+    // Returning `editorRef.current` directly would hand out a `null` snapshot on
+    // the first render (before the editor mounts).
+    useImperativeHandle(
+      ref,
+      () =>
+        ({
+          dismissKeyboard: () => editorRef.current?.dismissKeyboard(),
+          blurContentEditor: () => editorRef.current?.blurContentEditor(),
+          focusContentEditor: () => editorRef.current?.focusContentEditor(),
+          setContentHTML: (html: string) =>
+            editorRef.current?.setContentHTML(html),
+          getContentHtml: () => editorRef.current?.getContentHtml(),
+          insertHTML: (html: string) => editorRef.current?.insertHTML(html),
+        }) as unknown as RichEditor,
+      []
+    );
 
     return (
       <View style={style}>
@@ -93,6 +109,7 @@ const RichTextArea = forwardRef<RichEditor, Props>(
           <RichEditor
             ref={editorRef}
             initialContentHTML={value}
+            initialHeight={initialHeight}
             onChange={onChange}
             placeholder={placeholder}
             onBlur={onBlur}
