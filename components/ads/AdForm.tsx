@@ -778,9 +778,11 @@ export default function AdForm({
   return (
     <>
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        // iOS: the ScrollView below handles the keyboard via
+        // automaticallyAdjustKeyboardInsets, which also scrolls the focused
+        // input into view. Android: shrink the viewport to the IME height.
+        behavior={Platform.OS === "android" ? "height" : undefined}
         style={{ flex: 1 }}
-        keyboardVerticalOffset={100}
       >
         <ScrollView
           style={{ flex: 1, backgroundColor: colors.background }}
@@ -788,6 +790,11 @@ export default function AdForm({
             padding: spacing.md,
             paddingBottom: insets.bottom + spacing.lg,
           }}
+          // Keep the focused field above the keyboard on iOS. The screen (and
+          // this view) already starts below the native header, so no vertical
+          // offset is needed — the previous offset shrank the usable area and
+          // let the keyboard cover the lower fields.
+          automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           onScrollBeginDrag={() => Keyboard.dismiss()}
