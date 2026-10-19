@@ -1,6 +1,7 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAd, useAdActions, useDeleteAd, useUpdateAd } from "@/hooks/useAds";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { formatPostedDate } from "@/lib/formatDate";
 import { AdStatus } from "@/types";
 import { Ad } from "@/types/ad";
 import { Ionicons } from "@expo/vector-icons";
@@ -478,7 +479,7 @@ function MyProductCardContent({
               color: colors.textGray,
             }}
           >
-            {new Date(ad.createdAt).toLocaleDateString()}
+            {formatPostedDate(ad.createdAt)}
           </AppText>
         </View>
       </View>

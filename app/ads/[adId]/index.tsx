@@ -20,9 +20,9 @@ import { useTheme } from "@/hooks/useTheme";
 import { useUser } from "@/hooks/useUser";
 import { Entypo, Feather, MaterialIcons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
-import { formatDistanceToNow } from "date-fns";
 import { router, useLocalSearchParams } from "expo-router";
 import { Eye } from "iconsax-react-nativejs";
+import { formatPostedDate } from "@/lib/formatDate";
 import React, { useEffect, useRef } from "react";
 import { Alert, Animated, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -165,9 +165,7 @@ export default function AdDetailsScreen() {
                 }}
               >
                 <TextButton
-                  title={formatDistanceToNow(
-                    new Date(ad?.createdAt || Date.now()),
-                  )}
+                  title={formatPostedDate(ad?.createdAt)}
                 />
               </AppView>
             }
