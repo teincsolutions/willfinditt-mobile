@@ -473,14 +473,16 @@ function MyProductCardContent({
             </AppText>
           </View>
 
-          <AppText
-            style={{
-              fontSize: 11,
-              color: colors.textGray,
-            }}
-          >
-            {formatPostedDate(ad.createdAt)}
-          </AppText>
+          {formatPostedDate(ad.createdAt) ? (
+            <AppText
+              style={{
+                fontSize: 11,
+                color: colors.textGray,
+              }}
+            >
+              {formatPostedDate(ad.createdAt)}
+            </AppText>
+          ) : null}
         </View>
       </View>
 

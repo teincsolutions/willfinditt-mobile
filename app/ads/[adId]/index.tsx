@@ -164,9 +164,9 @@ export default function AdDetailsScreen() {
                   padding: spacing.md,
                 }}
               >
-                <TextButton
-                  title={formatPostedDate(ad?.createdAt)}
-                />
+                {formatPostedDate(ad?.createdAt) ? (
+                  <TextButton title={formatPostedDate(ad?.createdAt)} />
+                ) : null}
               </AppView>
             }
             images={ad?.images}
