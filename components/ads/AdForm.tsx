@@ -101,6 +101,10 @@ const buildValidationSchema = (
       /^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$/,
       "Invalid phone number format",
     ),
+    contactPhone2: Yup.string().matches(
+      /^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$/,
+      { message: "Invalid phone number format", excludeEmptyString: true },
+    ),
     contactEmail: Yup.string()
       .email("Invalid email address")
       .required("Contact email is required"),
@@ -301,6 +305,9 @@ export default function AdForm({
       contactPhone: initialData
         ? defaultContactPhone
         : draftStr(dv.contactPhone) || defaultContactPhone,
+      contactPhone2: initialData
+        ? initialData.contactPhone2 || ""
+        : draftStr(dv.contactPhone2) || "",
       contactEmail:
         initialData?.contactEmail ||
         draftStr(dv.contactEmail) ||
@@ -350,6 +357,7 @@ export default function AdForm({
         images: values.images,
         address: values.address?.trim(),
         contactPhone: values.contactPhone?.trim(),
+        contactPhone2: values.contactPhone2?.trim() || null,
         contactEmail: values.contactEmail.trim(),
         isNegotiable: values.isNegotiable,
         status: values.status,
@@ -1074,6 +1082,19 @@ export default function AdForm({
                 keyboardType="phone-pad"
                 error={
                   formik.touched.contactPhone && formik.errors.contactPhone
+                }
+                style={{ marginBottom: spacing.md }}
+              />
+
+              <InputField
+                label="Second Contact Phone (optional)"
+                value={formik.values.contactPhone2}
+                onChangeText={formik.handleChange("contactPhone2")}
+                onBlur={formik.handleBlur("contactPhone2")}
+                placeholder="+1234567890"
+                keyboardType="phone-pad"
+                error={
+                  formik.touched.contactPhone2 && formik.errors.contactPhone2
                 }
                 style={{ marginBottom: spacing.md }}
               />
