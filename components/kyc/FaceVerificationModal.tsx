@@ -7,6 +7,7 @@ import {
   Alert,
   Image,
   Modal,
+  Platform,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -24,7 +25,7 @@ interface CapturedPhoto {
 interface FaceVerificationModalProps {
   visible: boolean;
   onClose: () => void;
-  onSuccess?: (urls: string[]) => void;
+  onSuccess?: (urls: string[], metadata?: Record<string, unknown>) => void;
   requireAllPoses?: boolean;
   countdownSeconds?: number;
   allowCameraSwitch?: boolean;
@@ -77,8 +78,14 @@ export default function FaceVerificationModal({
           description: "Face verification photos uploaded successfully!",
         });
 
-        // Call success callback with uploaded URLs
-        onSuccess?.(response.urls);
+        // Call success callback with uploaded URLs and capture metadata.
+        onSuccess?.(response.urls, {
+          engine:
+            Platform.OS === "ios"
+              ? "apple-vision-face-detection"
+              : "mlkit-face-detection",
+          poses: capturedPhotos.map((photo) => ({ pose: photo.pose })),
+        });
 
         // Close modal after short delay
         setTimeout(() => {
@@ -113,7 +120,7 @@ export default function FaceVerificationModal({
               onClose();
             },
           },
-        ]
+        ],
       );
     } finally {
       setIsUploading(false);
@@ -130,7 +137,7 @@ export default function FaceVerificationModal({
       Alert.alert(
         "Upload in Progress",
         "Please wait while we upload your photos.",
-        [{ text: "OK" }]
+        [{ text: "OK" }],
       );
       return;
     }
@@ -153,7 +160,7 @@ export default function FaceVerificationModal({
               onClose();
             },
           },
-        ]
+        ],
       );
     } else {
       onClose();
@@ -214,8 +221,8 @@ export default function FaceVerificationModal({
               {showPreview
                 ? "Review your photos. You can retake them or proceed to upload."
                 : requireAllPoses
-                ? "Please capture your face from three angles: front, left, and right. Keep your face within the oval guide."
-                : "Please position your face within the oval guide and stay still."}
+                  ? "Please capture your face from three angles: front, left, and right. Keep your face within the oval guide."
+                  : "Please position your face within the oval guide and stay still."}
             </AppText>
           </View>
         </View>
@@ -258,8 +265,8 @@ export default function FaceVerificationModal({
                         {photo.pose === "CENTER"
                           ? "Front"
                           : photo.pose === "LEFT"
-                          ? "Left"
-                          : "Right"}
+                            ? "Left"
+                            : "Right"}
                       </AppText>
                     </View>
                   </View>

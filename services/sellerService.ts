@@ -5,6 +5,7 @@ import {
   SellerReview,
   SellerStats,
   SellerVerification,
+  SubmitSellerVerificationV2Request,
   UpdateSellerProfileRequest,
 } from "@/types";
 import api from "./api";
@@ -146,12 +147,12 @@ export const sellerService = {
     return response.data;
   },
 
-  // Seller Verification (KYC)
+  // Seller Verification (KYC/KYB) - v2
   submitVerification: async (
-    data: Partial<SellerVerification>
+    data: SubmitSellerVerificationV2Request
   ): Promise<SellerVerification> => {
     const response = await api.post<SellerVerification>(
-      "/api/v1/seller-verification",
+      "/api/v2/seller-verification",
       data
     );
     return response.data;
@@ -172,7 +173,7 @@ export const sellerService = {
   // Get current user's verification
   getMyVerification: async (): Promise<SellerVerification> => {
     const response = await api.get<SellerVerification>(
-      "/api/v1/seller-verification/my-verification"
+      "/api/v2/seller-verification/my-verification"
     );
     return response.data;
   },

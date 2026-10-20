@@ -8,7 +8,7 @@ import { Feather } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useFormik } from "formik";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, TextInput } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "sonner-native";
@@ -24,7 +24,7 @@ const DocumentUploadSchema = Yup.object().shape({
         DocumentType.DRIVERS_LICENSE,
         DocumentType.PASSPORT,
       ],
-      "Please select a valid document type"
+      "Please select a valid document type",
     )
     .required("Document type is required"),
   documentNumber: Yup.string().required("Document number is required"),
@@ -35,20 +35,24 @@ const DocumentUploadSchema = Yup.object().shape({
   additionalNotes: Yup.string().optional(),
 });
 
+interface DocumentUploadData {
+  documentType: DocumentType;
+  documentNumber: string;
+  fullName?: string;
+  documentIssueDate?: string;
+  documentExpiryDate?: string;
+  address: string;
+  documents: string[];
+  additionalNotes?: string;
+}
+
 interface DocumentUploadModalProps {
   visible: boolean;
   onClose: () => void;
-  onSuccess: (data: {
-    documentType: DocumentType;
-    documentNumber: string;
-    fullName?: string;
-    documentIssueDate?: string;
-    documentExpiryDate?: string;
-    address: string;
-    documents: string[];
-    additionalNotes?: string;
-  }) => void;
+  onSuccess: (data: DocumentUploadData) => void;
   sellerProfileId: string;
+  initialData?: Partial<DocumentUploadData> | null;
+  existingDocuments?: string[];
 }
 
 export default function DocumentUploadModal({
@@ -56,6 +60,8 @@ export default function DocumentUploadModal({
   onClose,
   onSuccess,
   sellerProfileId,
+  initialData,
+  existingDocuments = [],
 }: DocumentUploadModalProps) {
   const { colors, spacing, radius, icons } = useTheme();
   const insets = useSafeAreaInsets();
@@ -72,45 +78,44 @@ export default function DocumentUploadModal({
 
   const formik = useFormik({
     initialValues: {
-      documentType: "" as DocumentType,
-      documentNumber: "",
-      fullName: "",
-      documentIssueDate: "",
-      documentExpiryDate: "",
-      address: "",
-      additionalNotes: "",
+      documentType: (initialData?.documentType || "") as DocumentType,
+      documentNumber: initialData?.documentNumber || "",
+      fullName: initialData?.fullName || "",
+      documentIssueDate: initialData?.documentIssueDate?.slice(0, 10) || "",
+      documentExpiryDate: initialData?.documentExpiryDate?.slice(0, 10) || "",
+      address: initialData?.address || "",
+      additionalNotes: initialData?.additionalNotes || "",
     },
     validationSchema: DocumentUploadSchema,
     onSubmit: async (values) => {
-      if (selectedDocuments.length === 0) {
+      if (selectedDocuments.length === 0 && existingDocuments.length === 0) {
         toast.error("Please upload at least one document");
         return;
       }
 
       try {
-        // Upload documents
-        const formData = new FormData();
+        let documents = existingDocuments;
 
-        // Add document type as required by API
-        formData.append("documentType", values.documentType);
+        if (selectedDocuments.length > 0) {
+          const formData = new FormData();
+          formData.append("documentType", values.documentType);
 
-        // Add optional notes
-        if (values.additionalNotes) {
-          formData.append("notes", values.additionalNotes);
+          if (values.additionalNotes) {
+            formData.append("notes", values.additionalNotes);
+          }
+
+          selectedDocuments.forEach((doc) => {
+            formData.append("documents", {
+              uri: doc.uri,
+              name: doc.name,
+              type: doc.type,
+            } as any);
+          });
+
+          const uploadResponse = await uploadDocuments(formData);
+          documents = uploadResponse.urls || [];
         }
 
-        // Add document files
-        selectedDocuments.forEach((doc, index) => {
-          formData.append("documents", {
-            uri: doc.uri,
-            name: doc.name,
-            type: doc.type,
-          } as any);
-        });
-
-        const uploadResponse = await uploadDocuments(formData);
-
-        // Call success callback with form data and uploaded URLs
         onSuccess({
           documentType: values.documentType,
           documentNumber: values.documentNumber,
@@ -118,7 +123,7 @@ export default function DocumentUploadModal({
           documentIssueDate: values.documentIssueDate || undefined,
           documentExpiryDate: values.documentExpiryDate || undefined,
           address: values.address,
-          documents: uploadResponse.urls || [],
+          documents,
           additionalNotes: values.additionalNotes || undefined,
         });
 
@@ -132,27 +137,49 @@ export default function DocumentUploadModal({
     },
   });
 
+  useEffect(() => {
+    if (!visible) return;
+    formik.setValues({
+      documentType: (initialData?.documentType || "") as DocumentType,
+      documentNumber: initialData?.documentNumber || "",
+      fullName: initialData?.fullName || "",
+      documentIssueDate: initialData?.documentIssueDate?.slice(0, 10) || "",
+      documentExpiryDate: initialData?.documentExpiryDate?.slice(0, 10) || "",
+      address: initialData?.address || "",
+      additionalNotes: initialData?.additionalNotes || "",
+    });
+    setSelectedDocuments([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, initialData]);
+
   const pickDocuments = async () => {
     try {
       // First, let user choose between images and documents
-      const choice = await new Promise<'images' | 'documents'>((resolve) => {
+      const choice = await new Promise<"images" | "documents">((resolve) => {
         // For now, we'll use DocumentPicker which supports both
-        resolve('documents');
+        resolve("documents");
       });
 
-      if (choice === 'images') {
+      if (choice === "images") {
         const result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
+          mediaTypes: ["images"],
           allowsMultipleSelection: true,
           quality: 0.8,
           selectionLimit: 5,
         });
 
         if (!result.canceled && result.assets) {
+          const tooLarge = result.assets.some(
+            (asset) => asset.fileSize && asset.fileSize > 10 * 1024 * 1024,
+          );
+          if (tooLarge) {
+            toast.error("Each document must be 10 MB or smaller");
+            return;
+          }
           const newDocs = result.assets.map((asset) => ({
             uri: asset.uri,
             name: asset.fileName || `document_${Date.now()}.jpg`,
-            type: asset.type === "image" ? "image/jpeg" : "image/jpeg",
+            type: asset.mimeType || "image/jpeg",
           }));
 
           setSelectedDocuments((prev) => [...prev, ...newDocs].slice(0, 5));
@@ -160,7 +187,7 @@ export default function DocumentUploadModal({
       } else {
         // Use DocumentPicker for documents including PDFs
         const result = await DocumentPicker.getDocumentAsync({
-          type: ['image/*', 'application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+          type: ["image/jpeg", "image/png", "application/pdf"],
           multiple: true,
           copyToCacheDirectory: true,
         });
@@ -169,7 +196,7 @@ export default function DocumentUploadModal({
           const newDocs = result.assets.map((asset) => ({
             uri: asset.uri,
             name: asset.name || `document_${Date.now()}`,
-            type: asset.mimeType || 'application/octet-stream',
+            type: asset.mimeType || "application/octet-stream",
           }));
 
           setSelectedDocuments((prev) => [...prev, ...newDocs].slice(0, 5));
@@ -243,8 +270,8 @@ export default function DocumentUploadModal({
             }}
           >
             <AppText variant="sm" style={{ color: colors.textGray }}>
-              Please upload clear photos of your identification document or PDF files. You
-              can upload up to 5 files (images, PDFs, or documents).
+              Please upload clear photos of your identification document or PDF
+              files. You can upload up to 5 files (images, PDFs, or documents).
             </AppText>
           </AppView>
 
@@ -403,20 +430,20 @@ export default function DocumentUploadModal({
             {/* Upload Button */}
             <Pressable
               onPress={pickDocuments}
-              disabled={selectedDocuments.length >= 3}
+              disabled={selectedDocuments.length >= 5}
               style={{
                 padding: spacing.lg,
                 borderWidth: 2,
                 borderStyle: "dashed",
                 borderColor:
-                  selectedDocuments.length >= 3
+                  selectedDocuments.length >= 5
                     ? colors.border
                     : colors.primary,
                 borderRadius: radius.md,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor:
-                  selectedDocuments.length >= 3
+                  selectedDocuments.length >= 5
                     ? colors.backgroundGray
                     : colors.backgroundSecondary,
                 marginBottom: spacing.md,
@@ -426,7 +453,7 @@ export default function DocumentUploadModal({
                 name="upload"
                 size={icons.xl}
                 color={
-                  selectedDocuments.length >= 3
+                  selectedDocuments.length >= 5
                     ? colors.textGray
                     : colors.primary
                 }
@@ -436,17 +463,17 @@ export default function DocumentUploadModal({
                 style={{
                   marginTop: spacing.sm,
                   color:
-                    selectedDocuments.length >= 3
+                    selectedDocuments.length >= 5
                       ? colors.textGray
                       : colors.text,
                 }}
               >
-                {selectedDocuments.length >= 3
-                  ? "Maximum 3 documents"
+                {selectedDocuments.length >= 5
+                  ? "Maximum 5 documents"
                   : "Tap to upload documents"}
               </AppText>
               <AppText variant="xs" style={{ color: colors.textGray }}>
-                {selectedDocuments.length}/3 uploaded
+                {selectedDocuments.length}/5 uploaded
               </AppText>
             </Pressable>
 
