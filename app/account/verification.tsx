@@ -18,7 +18,7 @@ import {
 import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "sonner-native";
@@ -200,6 +200,35 @@ export default function VerificationScreen() {
 
   const statusTone = getStatusTone(status, colors);
   const canSubmit = canStart && consent && !isSubmittingVerification;
+
+  const identityInitialData = useMemo(
+    () =>
+      verification
+        ? {
+            documentType: verification.documentType,
+            documentNumber: verification.documentNumber,
+            fullName: verification.fullName || undefined,
+            documentIssueDate: verification.documentIssueDate || undefined,
+            documentExpiryDate: verification.documentExpiryDate || undefined,
+            address: verification.address,
+            additionalNotes: verification.sellerNotes || undefined,
+          }
+        : null,
+    [verification],
+  );
+
+  const businessInitialData = useMemo(
+    () =>
+      verification
+        ? {
+            businessRegistrationNumber: verification.businessRegistrationNumber,
+            tin: verification.tin,
+            businessAddress: verification.businessAddress,
+            businessDocuments: verification.businessDocuments || [],
+          }
+        : null,
+    [verification],
+  );
 
   return (
     <AppView style={{ flex: 1, backgroundColor: colors.background }}>
@@ -445,20 +474,7 @@ export default function VerificationScreen() {
         onClose={() => setShowDocumentModal(false)}
         onSuccess={handleDocumentUploadComplete}
         sellerProfileId={sellerProfile.id}
-        initialData={
-          verification
-            ? {
-                documentType: verification.documentType,
-                documentNumber: verification.documentNumber,
-                fullName: verification.fullName || undefined,
-                documentIssueDate: verification.documentIssueDate || undefined,
-                documentExpiryDate:
-                  verification.documentExpiryDate || undefined,
-                address: verification.address,
-                additionalNotes: verification.sellerNotes || undefined,
-              }
-            : null
-        }
+        initialData={identityInitialData}
         existingDocuments={verification?.documents || []}
       />
 
@@ -466,17 +482,7 @@ export default function VerificationScreen() {
         visible={showBusinessModal}
         onClose={() => setShowBusinessModal(false)}
         onSuccess={handleBusinessComplete}
-        initialData={
-          verification
-            ? {
-                businessRegistrationNumber:
-                  verification.businessRegistrationNumber,
-                tin: verification.tin,
-                businessAddress: verification.businessAddress,
-                businessDocuments: verification.businessDocuments || [],
-              }
-            : null
-        }
+        initialData={businessInitialData}
       />
 
       <FaceVerificationModal
