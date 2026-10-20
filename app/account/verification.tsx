@@ -1,3 +1,4 @@
+import BusinessVerificationModal from "@/components/kyc/BusinessVerificationModal";
 import DocumentUploadModal from "@/components/kyc/DocumentUploadModal";
 import FaceVerificationModal from "@/components/kyc/FaceVerificationModal";
 import AppText from "@/components/ui/AppText";
@@ -8,44 +9,84 @@ import PrimaryButton from "@/components/ui/PrimaryButton";
 import { useAuth } from "@/hooks/useAuth";
 import { useMySeller } from "@/hooks/useSeller";
 import { useTheme } from "@/hooks/useTheme";
-import { DocumentType } from "@/types/enums";
+import {
+  BusinessDocument,
+  DocumentType,
+  VerificationStatus,
+  VerificationType,
+} from "@/types";
+import { Feather } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { Stack, useRouter } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, ScrollView, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toast } from "sonner-native";
+
+interface IdentityData {
+  documentType: DocumentType;
+  documentNumber: string;
+  fullName?: string;
+  documentIssueDate?: string;
+  documentExpiryDate?: string;
+  address: string;
+  documents: string[];
+  additionalNotes?: string;
+}
+
+interface BusinessData {
+  businessRegistrationNumber: string;
+  tin?: string;
+  businessAddress: string;
+  businessDocuments: BusinessDocument[];
+}
 
 export default function VerificationScreen() {
   const { colors, spacing, icons } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { user, isLoading: isAuthLoading } = useAuth();
-  const { submitVerificationAsync, isSubmittingVerification, sellerProfile } = useMySeller();
+  const { isLoading: isAuthLoading } = useAuth();
+  const { submitVerificationAsync, isSubmittingVerification, sellerProfile } =
+    useMySeller();
 
+  const verification = sellerProfile?.verification;
+  const status = verification?.status;
+  const isPending = status === VerificationStatus.PENDING;
+  const isApproved = status === VerificationStatus.APPROVED;
+  const canStart = !isPending && !isApproved;
+
+  const [verificationType, setVerificationType] = useState<VerificationType>(
+    verification?.verificationType || "INDIVIDUAL",
+  );
   const [showDocumentModal, setShowDocumentModal] = useState(false);
+  const [showBusinessModal, setShowBusinessModal] = useState(false);
   const [showFaceModal, setShowFaceModal] = useState(false);
-  const [documentData, setDocumentData] = useState<{
-    documentType: DocumentType;
-    documentNumber: string;
-    fullName?: string;
-    documentIssueDate?: string;
-    documentExpiryDate?: string;
-    address: string;
-    documents: string[];
-    additionalNotes?: string;
-  } | null>(null);
+  const [documentData, setDocumentData] = useState<IdentityData | null>(null);
+  const [businessData, setBusinessData] = useState<BusinessData | null>(null);
+  const [consent, setConsent] = useState(
+    Boolean(verification && status !== VerificationStatus.REJECTED),
+  );
 
-  const handleDocumentUploadComplete = (data: typeof documentData) => {
-    console.log("Documents uploaded successfully:", data);
+  const handleDocumentUploadComplete = (data: IdentityData) => {
     setDocumentData(data);
-    // Show face verification modal after document upload
+    setShowDocumentModal(false);
+    if (verificationType === "BUSINESS") {
+      setShowBusinessModal(true);
+    } else {
+      setShowFaceModal(true);
+    }
+  };
+
+  const handleBusinessComplete = (data: BusinessData) => {
+    setBusinessData(data);
+    setShowBusinessModal(false);
     setShowFaceModal(true);
   };
 
-  const handleFaceVerificationComplete = async (facePhotoUrls: string[]) => {
-    console.log("Face photos uploaded successfully:", facePhotoUrls);
-
+  const handleFaceVerificationComplete = async (
+    facePhotoUrls: string[],
+    metadata?: Record<string, unknown>,
+  ) => {
     if (!documentData) {
       toast.error("Document data is missing. Please start again.");
       return;
@@ -56,10 +97,14 @@ export default function VerificationScreen() {
       return;
     }
 
+    if (verificationType === "BUSINESS" && !businessData) {
+      toast.error("Business details are missing. Please start again.");
+      return;
+    }
+
     try {
-      // Submit verification request
-      const verificationData = {
-        sellerProfileId: sellerProfile.id,
+      await submitVerificationAsync({
+        verificationType,
         documentType: documentData.documentType,
         documentNumber: documentData.documentNumber,
         fullName: documentData.fullName,
@@ -67,24 +112,33 @@ export default function VerificationScreen() {
         documentExpiryDate: documentData.documentExpiryDate,
         address: documentData.address,
         documents: documentData.documents,
+        businessRegistrationNumber: businessData?.businessRegistrationNumber,
+        tin: businessData?.tin,
+        businessAddress: businessData?.businessAddress,
+        businessDocuments:
+          verificationType === "BUSINESS"
+            ? businessData?.businessDocuments
+            : undefined,
         facePhoto: facePhotoUrls,
-        additionalNotes: documentData.additionalNotes,
-      };
-
-      await submitVerificationAsync(verificationData);
+        faceCapture: metadata,
+        sellerNotes: documentData.additionalNotes,
+        consent: true,
+      });
 
       toast.success("Verification submitted successfully!", {
         description: "Your verification request is now under review.",
       });
-
-      // Reset state
       setDocumentData(null);
-
-      // Navigate back to business profile
+      setBusinessData(null);
+      setShowFaceModal(false);
       router.push("/account/business");
     } catch (error: any) {
       console.error("Verification submission error:", error);
-      toast.error(error?.message || "Failed to submit verification");
+      toast.error(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Failed to submit verification",
+      );
     }
   };
 
@@ -144,6 +198,9 @@ export default function VerificationScreen() {
     );
   }
 
+  const statusTone = getStatusTone(status, colors);
+  const canSubmit = canStart && consent && !isSubmittingVerification;
+
   return (
     <AppView style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack.Screen
@@ -162,79 +219,109 @@ export default function VerificationScreen() {
         style={{ flex: 1 }}
         contentContainerStyle={{
           padding: spacing.lg,
-          paddingBottom: insets.bottom + 100,
+          paddingBottom: insets.bottom + 130,
         }}
       >
-        {/* Verification Status */}
-        {sellerProfile.verification && (
+        <AppText variant="xl" style={{ fontWeight: "700" }}>
+          Seller verification
+        </AppText>
+        <AppText style={{ color: colors.textGray, marginTop: spacing.xs }}>
+          Verify your identity and business to earn a verified seller badge.
+        </AppText>
+
+        {verification && (
           <AppView
             style={{
               padding: spacing.md,
-              backgroundColor:
-                sellerProfile.verification.status === "APPROVED"
-                  ? colors.successLight
-                  : sellerProfile.verification.status === "REJECTED"
-                  ? colors.errorLight
-                  : colors.warningLight,
+              backgroundColor: statusTone.background,
               borderRadius: spacing.sm,
-              marginBottom: spacing.lg,
+              marginTop: spacing.lg,
             }}
           >
             <AppText
               variant="md"
-              style={{
-                fontWeight: "600",
-                color:
-                  sellerProfile.verification.status === "APPROVED"
-                    ? colors.success
-                    : sellerProfile.verification.status === "REJECTED"
-                    ? colors.error
-                    : colors.warning,
-              }}
+              style={{ fontWeight: "700", color: statusTone.color }}
             >
-              {sellerProfile.verification.status === "APPROVED"
-                ? "✓ Verification Approved"
-                : sellerProfile.verification.status === "REJECTED"
-                ? "✗ Verification Rejected"
-                : "⏳ Verification Pending"}
+              {statusTone.title}
             </AppText>
             <AppText
               variant="sm"
-              style={{
-                marginTop: spacing.xs,
-                color: colors.textGray,
-              }}
+              style={{ marginTop: spacing.xs, color: colors.textGray }}
             >
-              {sellerProfile.verification.status === "APPROVED"
-                ? "Your identity has been verified successfully."
-                : sellerProfile.verification.status === "REJECTED"
-                ? `Reason: ${
-                    sellerProfile.verification.rejectionReason ||
-                    "Please contact support."
-                  }`
-                : "Your verification request is under review. This may take 1-3 business days."}
+              {getStatusDescription(verification)}
             </AppText>
           </AppView>
         )}
 
-        {/* Section: Verification Instructions */}
-        <View style={[{ flex: 1, padding: spacing.md }]}>
-          <View style={[{ gap: spacing.md, alignItems: "center" }]}>
+        <AppView style={{ marginTop: spacing.lg }}>
+          <AppText variant="md" style={{ fontWeight: "600" }}>
+            Verification type
+          </AppText>
+          <AppView
+            style={{
+              flexDirection: "row",
+              gap: spacing.sm,
+              marginTop: spacing.sm,
+            }}
+          >
+            {(
+              [
+                { value: "INDIVIDUAL", label: "Individual seller" },
+                { value: "BUSINESS", label: "Registered business" },
+              ] as Array<{ value: VerificationType; label: string }>
+            ).map((option) => {
+              const selected = verificationType === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  disabled={!canStart}
+                  onPress={() => setVerificationType(option.value)}
+                  style={{
+                    flex: 1,
+                    padding: spacing.md,
+                    borderRadius: spacing.sm,
+                    borderWidth: 2,
+                    borderColor: selected ? colors.primary : colors.border,
+                    backgroundColor: selected
+                      ? colors.primaryLight
+                      : colors.backgroundSecondary,
+                  }}
+                >
+                  <Feather
+                    name={selected ? "check-circle" : "circle"}
+                    size={icons.md}
+                    color={selected ? colors.primary : colors.iconGray}
+                  />
+                  <AppText
+                    variant="sm"
+                    style={{ marginTop: spacing.xs, fontWeight: "600" }}
+                  >
+                    {option.label}
+                  </AppText>
+                  <AppText variant="xs" style={{ color: colors.textGray }}>
+                    {option.value === "BUSINESS"
+                      ? "ID + business documents"
+                      : "Government ID + selfie"}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </AppView>
+        </AppView>
+
+        <View style={{ paddingVertical: spacing.lg }}>
+          <View style={{ gap: spacing.md, alignItems: "center" }}>
             <Image
               source={require("@/assets/images/face-scan.svg")}
-              style={{ width: 164, height: 164 }}
+              style={{ width: 150, height: 150 }}
             />
-            <AppText
-              variant="xl"
-              style={{
-                fontWeight: "600",
-                marginLeft: spacing.md,
-              }}
-            >
-              Identity Verification
+            <AppText variant="lg" style={{ fontWeight: "600" }}>
+              {verificationType === "BUSINESS"
+                ? "Business verification"
+                : "Identity verification"}
             </AppText>
             <AppText style={{ textAlign: "center", color: colors.textGray }}>
-              To verify your identity and become a verified seller, you need to:
+              You will need:
             </AppText>
 
             <AppView
@@ -244,20 +331,20 @@ export default function VerificationScreen() {
                 paddingHorizontal: spacing.md,
               }}
             >
-              <AppView style={{ flexDirection: "row", gap: spacing.sm }}>
-                <AppText style={{ fontWeight: "600" }}>1.</AppText>
-                <AppText style={{ flex: 1 }}>
-                  Upload clear photos of your identification document (National
-                  ID, Driver&apos;s License, or Passport)
-                </AppText>
-              </AppView>
-              <AppView style={{ flexDirection: "row", gap: spacing.sm }}>
-                <AppText style={{ fontWeight: "600" }}>2.</AppText>
-                <AppText style={{ flex: 1 }}>
-                  Complete face verification by capturing photos from three
-                  angles: front, left, and right
-                </AppText>
-              </AppView>
+              <InstructionRow
+                number="1"
+                text="A clear government ID (National ID, driver's licence or passport)"
+              />
+              <InstructionRow
+                number="2"
+                text="Three face captures: front, left and right"
+              />
+              {verificationType === "BUSINESS" && (
+                <InstructionRow
+                  number="3"
+                  text="Business registration certificate, business address and TIN where available"
+                />
+              )}
             </AppView>
 
             <AppView
@@ -268,46 +355,45 @@ export default function VerificationScreen() {
                 marginTop: spacing.lg,
               }}
             >
-              <AppView
-                style={{ width: "30%", alignItems: "center", gap: spacing.sm }}
-              >
-                <Image
-                  source={require("@/assets/icons/hold-phone.png")}
-                  contentFit="contain"
-                  style={{ width: icons.xxl, height: icons.xxl }}
-                />
-                <AppText style={{ textAlign: "center", fontSize: 12 }}>
-                  Hold your device at eye level
-                </AppText>
-              </AppView>
-              <AppView
-                style={{ width: "30%", alignItems: "center", gap: spacing.sm }}
-              >
-                <Image
-                  source={require("@/assets/icons/well-lit.png")}
-                  contentFit="contain"
-                  style={{ width: icons.xxl, height: icons.xxl }}
-                />
-                <AppText style={{ textAlign: "center", fontSize: 12 }}>
-                  Use well lit area
-                </AppText>
-              </AppView>
-
-              <AppView
-                style={{ width: "30%", alignItems: "center", gap: spacing.sm }}
-              >
-                <Image
-                  source={require("@/assets/icons/no-glasses.png")}
-                  contentFit="contain"
-                  style={{ width: icons.xxl, height: icons.xxl }}
-                />
-                <AppText style={{ textAlign: "center", fontSize: 12 }}>
-                  No glasses or hats
-                </AppText>
-              </AppView>
+              <Tip
+                icon={require("@/assets/icons/hold-phone.png")}
+                text="Hold at eye level"
+              />
+              <Tip
+                icon={require("@/assets/icons/well-lit.png")}
+                text="Use good lighting"
+              />
+              <Tip
+                icon={require("@/assets/icons/no-glasses.png")}
+                text="No glasses or hats"
+              />
             </AppView>
           </View>
         </View>
+
+        {canStart && (
+          <Pressable
+            onPress={() => setConsent((current) => !current)}
+            style={{
+              flexDirection: "row",
+              alignItems: "flex-start",
+              gap: spacing.sm,
+              padding: spacing.md,
+              borderRadius: spacing.sm,
+              backgroundColor: colors.backgroundSecondary,
+            }}
+          >
+            <Feather
+              name={consent ? "check-square" : "square"}
+              size={icons.md}
+              color={consent ? colors.primary : colors.iconGray}
+            />
+            <AppText variant="xs" style={{ flex: 1, color: colors.textGray }}>
+              I confirm the information is accurate and consent to WillfindITT
+              processing my identity and business documents for verification.
+            </AppText>
+          </Pressable>
+        )}
       </ScrollView>
 
       <AppView
@@ -324,43 +410,173 @@ export default function VerificationScreen() {
         }}
       >
         <PrimaryButton
-          backgroundColor={colors.primary}
+          backgroundColor={
+            isApproved
+              ? colors.success
+              : canSubmit
+                ? colors.primary
+                : colors.border
+          }
           titleStyle={{ color: colors.textWhite }}
           title={
             isSubmittingVerification
               ? "Submitting..."
-              : sellerProfile.verification
-              ? "Re-submit Verification"
-              : "Start Verification"
+              : isApproved
+                ? "Verified"
+                : isPending
+                  ? "Under review"
+                  : verification
+                    ? "Resubmit verification"
+                    : "Start verification"
           }
-          onPress={() => setShowDocumentModal(true)}
-          disabled={
-            isSubmittingVerification ||
-            sellerProfile.verification?.status === "PENDING"
-          }
+          onPress={() => {
+            if (!consent) {
+              toast.error("Please confirm the consent statement first.");
+              return;
+            }
+            setShowDocumentModal(true);
+          }}
+          disabled={!canSubmit}
         />
       </AppView>
 
-      {/* Document Upload Modal */}
       <DocumentUploadModal
         visible={showDocumentModal}
         onClose={() => setShowDocumentModal(false)}
         onSuccess={handleDocumentUploadComplete}
         sellerProfileId={sellerProfile.id}
+        initialData={
+          verification
+            ? {
+                documentType: verification.documentType,
+                documentNumber: verification.documentNumber,
+                fullName: verification.fullName || undefined,
+                documentIssueDate: verification.documentIssueDate || undefined,
+                documentExpiryDate:
+                  verification.documentExpiryDate || undefined,
+                address: verification.address,
+                additionalNotes: verification.sellerNotes || undefined,
+              }
+            : null
+        }
+        existingDocuments={verification?.documents || []}
       />
 
-      {/* Face Verification Modal */}
+      <BusinessVerificationModal
+        visible={showBusinessModal}
+        onClose={() => setShowBusinessModal(false)}
+        onSuccess={handleBusinessComplete}
+        initialData={
+          verification
+            ? {
+                businessRegistrationNumber:
+                  verification.businessRegistrationNumber,
+                tin: verification.tin,
+                businessAddress: verification.businessAddress,
+                businessDocuments: verification.businessDocuments || [],
+              }
+            : null
+        }
+      />
+
       <FaceVerificationModal
         visible={showFaceModal}
         onClose={() => {
           setShowFaceModal(false);
-          setDocumentData(null); // Reset if user cancels
+          setDocumentData(null);
+          setBusinessData(null);
         }}
         onSuccess={handleFaceVerificationComplete}
-        requireAllPoses={true}
+        requireAllPoses
         countdownSeconds={3}
-        allowCameraSwitch={true}
+        allowCameraSwitch
       />
     </AppView>
   );
+}
+
+function InstructionRow({ number, text }: { number: string; text: string }) {
+  return (
+    <AppView style={{ flexDirection: "row", gap: 8 }}>
+      <AppText style={{ fontWeight: "700" }}>{number}.</AppText>
+      <AppText style={{ flex: 1 }}>{text}</AppText>
+    </AppView>
+  );
+}
+
+function Tip({ icon, text }: { icon: any; text: string }) {
+  const { colors, icons, spacing } = useTheme();
+  return (
+    <View style={{ width: "30%", alignItems: "center", gap: spacing.sm }}>
+      <Image
+        source={icon}
+        contentFit="contain"
+        style={{ width: icons.xxl, height: icons.xxl }}
+      />
+      <AppText
+        style={{ textAlign: "center", fontSize: 12, color: colors.textGray }}
+      >
+        {text}
+      </AppText>
+    </View>
+  );
+}
+
+function getStatusTone(status: string | undefined, colors: any) {
+  if (status === VerificationStatus.APPROVED) {
+    return {
+      title: "✓ Verification approved",
+      background: colors.successLight,
+      color: colors.success,
+    };
+  }
+  if (status === VerificationStatus.REJECTED) {
+    return {
+      title: "✗ Verification not approved",
+      background: colors.errorLight,
+      color: colors.error,
+    };
+  }
+  if (status === VerificationStatus.INFO_REQUESTED) {
+    return {
+      title: "More information needed",
+      background: colors.primaryLight,
+      color: colors.primary,
+    };
+  }
+  if (status === VerificationStatus.EXPIRED) {
+    return {
+      title: "Verification expired",
+      background: colors.backgroundSecondary,
+      color: colors.textGray,
+    };
+  }
+  return {
+    title: "⏳ Verification pending",
+    background: colors.warningLight,
+    color: colors.warning,
+  };
+}
+
+function getStatusDescription(verification: any) {
+  if (verification.status === VerificationStatus.APPROVED) {
+    return "Your identity has been verified successfully.";
+  }
+  if (verification.status === VerificationStatus.REJECTED) {
+    return (
+      verification.decisionReason ||
+      verification.notes ||
+      "Your verification was not approved. Update your details and resubmit."
+    );
+  }
+  if (verification.status === VerificationStatus.INFO_REQUESTED) {
+    return (
+      verification.infoRequestMessage ||
+      "The reviewer needs more information. Update the requested details and resubmit."
+    );
+  }
+  if (verification.status === VerificationStatus.EXPIRED) {
+    return "Your verification has expired. Submit updated documents to renew it.";
+  }
+  return "Your verification request is under review. This usually takes 24–72 hours.";
 }

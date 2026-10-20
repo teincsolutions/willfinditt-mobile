@@ -83,21 +83,71 @@ export interface CreateSellerReview {
   comment?: string;
 }
 
+export type VerificationType = "INDIVIDUAL" | "BUSINESS";
+
+export type BusinessDocumentType =
+  | "BUSINESS_REGISTRATION"
+  | "BUSINESS_LICENSE"
+  | "TIN_CERTIFICATE"
+  | "PROOF_OF_ADDRESS";
+
+export interface BusinessDocument {
+  type: BusinessDocumentType;
+  url: string;
+  label?: string;
+}
+
+export interface SubmitSellerVerificationV2Request {
+  verificationType: VerificationType;
+  documentType: DocumentType;
+  documentNumber: string;
+  fullName?: string;
+  documentIssueDate?: string;
+  documentExpiryDate?: string;
+  address: string;
+  documents: string[];
+  businessRegistrationNumber?: string;
+  tin?: string;
+  businessAddress?: string;
+  businessDocuments?: BusinessDocument[];
+  facePhoto: string[];
+  faceCapture?: Record<string, unknown>;
+  sellerNotes?: string;
+  consent: boolean;
+}
+
 export interface SellerVerification {
   id: string;
   documentType: DocumentType;
   documentNumber: string;
+  fullName?: string | null;
+  documentIssueDate?: string | null;
+  documentExpiryDate?: string | null;
   address: string;
   sellerProfileId: string;
+  verificationType?: VerificationType;
   documents: string[];
+  businessRegistrationNumber?: string | null;
+  tin?: string | null;
+  businessAddress?: string | null;
+  businessDocuments?: BusinessDocument[];
   facePhoto: string[];
+  faceCapture?: Record<string, unknown> | null;
+  livenessScore?: number | null;
+  faceMatchScore?: number | null;
   status: VerificationStatus;
   reviewedBy?: string;
   reviewedAt?: string;
   notes?: string;
-  rejectionReason?: string;
-  createdAt: string;
-  updatedAt: string;
+  decisionReason?: string | null;
+  recommendations?: string | null;
+  infoRequestMessage?: string | null;
+  infoRequestedAt?: string | null;
+  sellerNotes?: string | null;
+  submittedAt?: string;
+  expiresAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 // Request Types

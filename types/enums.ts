@@ -106,6 +106,7 @@ export type BusinessType = (typeof BusinessTypes)[keyof typeof BusinessTypes];
 
 export enum VerificationStatus {
   PENDING = "PENDING",
+  INFO_REQUESTED = "INFO_REQUESTED",
   APPROVED = "APPROVED",
   REJECTED = "REJECTED",
   EXPIRED = "EXPIRED",
