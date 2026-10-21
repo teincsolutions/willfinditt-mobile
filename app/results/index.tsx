@@ -3,6 +3,7 @@ import ProductCardSkeleton from "@/components/ads/ProductCardSkeleton";
 import { SelectableListSheet } from "@/components/bottom-sheet/SelectableBottomSheet";
 import SheetRadioOptionItem from "@/components/bottom-sheet/SheetRadioOptionItem";
 import HorizontalFilters from "@/components/search/HorizontalFilters";
+import FeaturedCategoryFilters from "@/components/search/FeaturedCategoryFilters";
 import ResultsCount from "@/components/search/ResultsCount";
 import { SearchBarPlaceholder } from "@/components/search/SearchBarPlaceholder";
 import SortModal, { SORT_OPTIONS, SortOption } from "@/components/search/SortModal";
@@ -213,6 +214,12 @@ export default function ResultsScreen() {
           totalResults={totalResults}
           activeFiltersCount={activeFiltersCount}
           onClearAll={clearAllFilters}
+        />
+
+        {/* Featured filters for the selected category */}
+        <FeaturedCategoryFilters
+          categoryId={categoryId || ""}
+          category={selectedCategory}
         />
 
         {/* Horizontal Filters */}
