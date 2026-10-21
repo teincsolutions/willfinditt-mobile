@@ -20,6 +20,7 @@ interface SortModalProps {
 }
 
 const SORT_OPTIONS: SortOption[] = [
+  { label: "Best Match", value: "relevance", sortBy: "relevance", sortOrder: "desc" },
   { label: "Most Recent", value: "recent", sortBy: "createdAt", sortOrder: "desc" },
   { label: "Oldest First", value: "oldest", sortBy: "createdAt", sortOrder: "asc" },
   { label: "Price: Low to High", value: "price_asc", sortBy: "price", sortOrder: "asc" },
