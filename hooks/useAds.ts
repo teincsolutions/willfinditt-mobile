@@ -283,11 +283,30 @@ export const useAdActions = (ad?: Ad, seller?: SellerProfile) => {
       handleLogin();
       return;
     }
-    const phoneNumber = ad?.contactPhone || ad?.user?.phone;
-    if (phoneNumber) {
+    const phoneNumbers = Array.from(
+      new Set(
+        [ad?.contactPhone, ad?.contactPhone2, ad?.user?.phone].filter(
+          (phone): phone is string => Boolean(phone),
+        ),
+      ),
+    );
+    if (phoneNumbers.length === 0) return;
+
+    const call = (phone: string) => {
       logAppContact(ad?.id);
-      Linking.openURL(`tel:${phoneNumber}`);
+      Linking.openURL(`tel:${phone}`);
+    };
+
+    if (phoneNumbers.length === 1) {
+      call(phoneNumbers[0]);
+      return;
     }
+
+    Alert.alert("Call seller", "Which number would you like to call?", [
+      { text: phoneNumbers[0], onPress: () => call(phoneNumbers[0]) },
+      { text: phoneNumbers[1], onPress: () => call(phoneNumbers[1]) },
+      { text: "Cancel", style: "cancel" },
+    ]);
   };
 
   const handleLogin = () => {
