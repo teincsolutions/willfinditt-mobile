@@ -1,4 +1,5 @@
-import { Image } from "expo-image";
+import { ProgressiveImage } from "@/components/ui/ProgressiveImage";
+import { AdImageMeta } from "@/types";
 import React, { useRef, useState } from "react";
 import { FlatList, TouchableOpacity, useWindowDimensions } from "react-native";
 import { DotPagination } from "../sliders/DotPagination";
@@ -9,11 +10,14 @@ const blurhash = "LKO2?U%2Tw=w]~RBVZRi};RPxuwH";
 
 export function ImageCarousel({
   images,
+  imageMeta,
   showPagination = true,
   renderHeader,
   renderFooter,
 }: {
   images?: string[];
+  /** Per-image metadata, aligned with `images` by index. */
+  imageMeta?: AdImageMeta[];
   showPagination?: boolean;
   renderHeader?: React.ReactNode;
   renderFooter?: React.ReactNode;
@@ -48,8 +52,9 @@ export function ImageCarousel({
             activeOpacity={0.8}
             onPress={() => handleImagePress(itemIndex)}
           >
-            <Image
-              source={{ uri: item }}
+            <ProgressiveImage
+              uri={item}
+              thumbnailUri={imageMeta?.[itemIndex]?.thumbnailUrl ?? undefined}
               style={{ width, height: 400 }}
               contentFit="cover"
               placeholder={{ blurhash }}

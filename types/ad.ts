@@ -3,6 +3,19 @@ import type { AdCondition, AdStatus } from "./enums";
 import type { City } from "./location";
 import type { User } from "./user";
 
+/**
+ * Per-image metadata returned by the API, aligned with `Ad.images` by index.
+ *
+ * `thumbnailUrl` is a small (~400px) rendition used to paint the image
+ * immediately; `width`/`height` are the original pixel dimensions, which let
+ * a card reserve the right amount of space before any image has loaded.
+ */
+export interface AdImageMeta {
+  thumbnailUrl: string | null;
+  width: number | null;
+  height: number | null;
+}
+
 // Core Ad Types
 export interface Ad {
   id: string;
@@ -12,6 +25,8 @@ export interface Ad {
   currency: string;
   condition?: AdCondition;
   images: string[];
+  /** Per-image metadata, aligned with `images` by index. */
+  imageMeta?: AdImageMeta[];
   videos?: string[];
   status?: AdStatus;
   isPromoted?: boolean;

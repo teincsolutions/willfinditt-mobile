@@ -1,8 +1,8 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import { useAd, useSaveAd, useUnsaveAd } from "@/hooks/useAds";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { getImageMeta } from "@/lib/imageMeta";
 import { Ad } from "@/types/ad";
-import { Image } from "expo-image";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import AppText from "../ui/AppText";
 import AppView from "../ui/AppView";
+import { ProgressiveImage } from "../ui/ProgressiveImage";
 import { FavouriteButton } from "../ui/FavouriteButton";
 
 interface Props {
@@ -105,8 +106,9 @@ function ProductCardContent({
       ]}
       activeOpacity={0.9}
     >
-      <Image
-        source={{ uri: ad.images?.[0] || "" }}
+      <ProgressiveImage
+        uri={ad.images?.[0] || ""}
+        thumbnailUri={getImageMeta(ad)?.thumbnailUrl ?? undefined}
         style={[
           styles.image,
           {
