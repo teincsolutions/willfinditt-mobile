@@ -2,7 +2,7 @@
   "expo": {
     "name": "Willfinditt",
     "slug": "willfinditt",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "willfinditt",
@@ -12,7 +12,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.willfinditt.willfinditt",
       "appleTeamId": "75F9X78QJ6",
-      "associatedDomains": ["applinks:willfinditt.com"],
+      "associatedDomains": [
+        "applinks:willfinditt.com"
+      ],
       "entitlements": {
         "aps-environment": "development",
         "com.apple.developer.usernotifications.time-sensitive": true
@@ -63,7 +65,10 @@
               "pathPrefix": "/search"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -79,9 +84,9 @@
           "appID": "1607661394152878",
           "displayName": "Willfinditt",
           "scheme": "fb1607661394152878",
-          "isAutoInitEnabled": true,
-          "autoLogAppEventsEnabled": true,
-          "advertiserIDCollectionEnabled": true
+          "isAutoInitEnabled": false,
+          "autoLogAppEventsEnabled": false,
+          "advertiserIDCollectionEnabled": false
         }
       ],
       [
