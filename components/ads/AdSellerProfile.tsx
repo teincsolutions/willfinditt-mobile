@@ -2,7 +2,7 @@ import AppText from "@/components/ui/AppText";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Ad } from "@/types";
 import { Feather } from "@expo/vector-icons";
-import { formatDistanceToNow } from "date-fns";
+import { format } from "date-fns";
 import { Call, Message } from "iconsax-react-nativejs";
 import React from "react";
 import { Pressable } from "react-native";
@@ -28,6 +28,10 @@ export function AdSellerProfile({
   if (ad?.user == null) {
     return <ProductCardSmallLandscapeSkeleton />;
   }
+
+  // "Member since" uses the seller profile's join date, falling back to the
+  // account creation date when the profile has no timestamp.
+  const joinedAt = ad.user.sellerProfile?.createdAt || ad.user.createdAt;
 
   return (
     <AppView
@@ -64,14 +68,7 @@ export function AdSellerProfile({
             "Private seller"}
         </AppText>
         <AppText variant="xs" style={{ color: colors.textLightGray }}>
-          {ad.user?.createdAt ||
-            (ad.user?.sellerProfile?.createdAt &&
-              `Member since ${formatDistanceToNow(
-                ad.user?.createdAt || ad.user.sellerProfile.createdAt,
-                {
-                  addSuffix: true,
-                }
-              )}`)}
+          {joinedAt ? `Member since ${format(joinedAt, "MMMM yyyy")}` : null}
         </AppText>
       </Pressable>
       <AppView
