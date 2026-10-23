@@ -5,8 +5,9 @@ import Constants from "expo-constants";
  *
  * Reads the Facebook App ID from runtime config (EXPO_PUBLIC_FB_APP_ID) so
  * no ID is hardcoded. All functions are safe no-ops until init() succeeds —
- * the app must contain the native FB SDK (EAS build with the
- * react-native-fbsdk-next config plugin) for events to flow.
+ * the app must contain the native FB SDK for events to flow. The SDK is not
+ * bundled in current builds: it crashed iOS at launch without a Facebook
+ * client token.
  */
 
 let initialized = false;
