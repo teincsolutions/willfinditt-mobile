@@ -2,7 +2,6 @@
 import { useTheme } from "@/contexts/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import RNDatePicker from "react-native-date-picker";
 
 import { format } from "date-fns";
 import React from "react";
@@ -131,35 +130,19 @@ export default function DatePicker({
               />
               <TextButton title="Done" onPress={() => onClose && onClose()} />
             </AppView>
-            {Platform.OS === "ios" ? (
-              <DateTimePicker
-                mode="date"
-                display="inline"
-                value={value || new Date("1900-01-01")}
-                onChange={(event, selectedDate) => {
-                  if (selectedDate) {
-                    onChange && onChange(selectedDate);
-                  }
-                }}
-                maximumDate={new Date()}
-                minimumDate={new Date("1900-01-01")}
-                style={{ backgroundColor: colors.inputBg }}
-              />
-            ) : (
-              <RNDatePicker
-                mode="date"
-                open={visible}
-                date={value || new Date("1900-01-01")}
-                minimumDate={new Date("1900-01-01")}
-                maximumDate={new Date()}
-                onDateChange={(selectedDate) => {
-                  if (selectedDate) {
-                    onChange && onChange(selectedDate);
-                  }
-                }}
-                style={{ backgroundColor: colors.inputBg }}
-              />
-            )}
+            <DateTimePicker
+              mode="date"
+              display={Platform.OS === "ios" ? "inline" : "spinner"}
+              value={value || new Date("1900-01-01")}
+              onChange={(event, selectedDate) => {
+                if (selectedDate) {
+                  onChange && onChange(selectedDate);
+                }
+              }}
+              maximumDate={new Date()}
+              minimumDate={new Date("1900-01-01")}
+              style={{ backgroundColor: colors.inputBg }}
+            />
           </AppView>
         </AppView>
       </Modal>
