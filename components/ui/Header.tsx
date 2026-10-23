@@ -78,7 +78,7 @@ export const Header: React.FC<Props> = ({
         )}
 
         <AppView
-          style={[styles.side, { width: 44, height: 44 }, rightSideStyle]}
+          style={[styles.side, { minWidth: 44, height: 44 }, rightSideStyle]}
         >
           {right}
         </AppView>

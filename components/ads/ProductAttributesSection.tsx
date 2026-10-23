@@ -18,9 +18,9 @@ function mapAttributes(fieldValues: AdFieldValue[]) {
     const val = fv.value;
 
     // Handle CHECKBOX fields - value is a stringified JSON array
-    if (field.type === CategoryFieldType.CHECKBOX ) {
+    if (field.type === CategoryFieldType.CHECKBOX) {
       try {
-        console.log('Parsing CHECKBOX field value:', val);
+        console.log("Parsing CHECKBOX field value:", val);
         const parsedValues = typeof val === "string" ? val.split(",") : val;
         if (Array.isArray(parsedValues)) {
           lists.push({
@@ -34,15 +34,24 @@ function mapAttributes(fieldValues: AdFieldValue[]) {
       } catch (error) {
         console.warn(
           `Failed to parse CHECKBOX value for field ${field.name}:`,
-          error
+          error,
         );
         // Fallback: treat as single value if parsing fails
-        singles.push({ label: field.label || field.name, value: field.options?.find(opt => opt.value === val)?.label || String(val) });
+        singles.push({
+          label: field.label || field.name,
+          value:
+            field.options?.find((opt) => opt.value === val)?.label ||
+            String(val),
+        });
       }
     }
     // Handle all other field types (TEXT, NUMBER, SELECT, RADIO, DATE, BOOLEAN, TEXTAREA)
     else {
-      singles.push({ label: field.label || field.name, value: field.options?.find(opt => opt.value === val)?.label || String(val) });
+      singles.push({
+        label: field.label || field.name,
+        value:
+          field.options?.find((opt) => opt.value === val)?.label || String(val),
+      });
     }
   }
   return { singles, lists };
@@ -53,7 +62,7 @@ export default function ProductAttributesSection({ ad }: { ad?: Ad }) {
 
   const { singles, lists } = useMemo(
     () => mapAttributes(ad?.fieldValues || []),
-    [ad?.fieldValues]
+    [ad?.fieldValues],
   );
   if (ad?.condition) {
     singles.unshift({ label: "Condition", value: ad?.condition });
@@ -62,7 +71,7 @@ export default function ProductAttributesSection({ ad }: { ad?: Ad }) {
   return (
     <AppView style={{ paddingHorizontal: spacing.md }}>
       {/* singles grid */}
-      <View style={{ gap: spacing.md }}>
+      <View style={{ gap: spacing.sm }}>
         {/* Split singles into rows of 2 */}
         {singles.length > 0 &&
           Array.from(
@@ -73,7 +82,6 @@ export default function ProductAttributesSection({ ad }: { ad?: Ad }) {
                 style={{
                   flexDirection: "row",
                   gap: spacing.md,
-                  marginBottom: spacing.md,
                   minWidth: 0,
                 }}
               >
@@ -88,13 +96,19 @@ export default function ProductAttributesSection({ ad }: { ad?: Ad }) {
                     </View>
                   ))}
               </View>
-            )
+            ),
           )}
       </View>
       {/* lists vertical */}
       {lists.map((l, idx) => (
-        <View key={idx} style={{ marginBottom: spacing.md }}>
-          <AppText variant="md" style={{ marginBottom: 8 }}>
+        <View
+          key={idx}
+          style={{
+            marginBottom: spacing.sm,
+            marginTop: idx === 0 ? spacing.lg : 0,
+          }}
+        >
+          <AppText variant="md" style={{ marginBottom: 8, fontWeight: "bold" }}>
             {l.label}
           </AppText>
           <View
