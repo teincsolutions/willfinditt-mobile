@@ -57,6 +57,7 @@ export default function CreateAdScreen() {
         images: formData.images,
         address: formData.address,
         contactPhone: formData.contactPhone,
+        contactPhone2: formData.contactPhone2,
         contactEmail: formData.contactEmail,
         isNegotiable: formData.isNegotiable,
         fieldValues: formData.fieldValues,

@@ -91,7 +91,7 @@ export default function FiltersScreen() {
 
   // Local state for dynamic field values
   const [dynamicFieldValues, setDynamicFieldValues] = useState<
-    Record<string, string>
+    Record<string, string | string[]>
   >({});
 
   // State for select modals
@@ -103,10 +103,9 @@ export default function FiltersScreen() {
   // Initialize dynamic field values from filters on mount
   useEffect(() => {
     if (filters?.categoryFields) {
-      const fieldValuesMap: Record<string, string> = {};
+      const fieldValuesMap: Record<string, string | string[]> = {};
       filters.categoryFields.forEach((fv) => {
-        const value = Array.isArray(fv.value) ? fv.value.join(",") : fv.value;
-        fieldValuesMap[`field_${fv.categoryFieldId}`] = value;
+        fieldValuesMap[`field_${fv.categoryFieldId}`] = fv.value;
       });
       setDynamicFieldValues(fieldValuesMap);
     }
@@ -116,15 +115,14 @@ export default function FiltersScreen() {
   useEffect(() => {
     if (categoryId && categoryFields) {
       // Initialize field values from filters if they match current category
-      const fieldValuesMap: Record<string, string> = {};
+      const fieldValuesMap: Record<string, string | string[]> = {};
       if (filters?.categoryFields) {
         filters.categoryFields.forEach((fv) => {
           const fieldExists = categoryFields.find(
             (f) => f.id === fv.categoryFieldId
           );
           if (fieldExists) {
-            const value = Array.isArray(fv.value) ? fv.value.join(",") : fv.value;
-            fieldValuesMap[`field_${fv.categoryFieldId}`] = value;
+            fieldValuesMap[`field_${fv.categoryFieldId}`] = fv.value;
           }
         });
       }
@@ -146,7 +144,10 @@ export default function FiltersScreen() {
     });
   };
 
-  const handleFieldValueChange = (fieldId: string, value: string) => {
+  const handleFieldValueChange = (
+    fieldId: string,
+    value: string | string[]
+  ) => {
     setDynamicFieldValues((prev) => ({
       ...prev,
       [`field_${fieldId}`]: value,
@@ -171,9 +172,13 @@ export default function FiltersScreen() {
           ? categoryFields
               .map((field) => ({
                 categoryFieldId: field.id,
-                value: dynamicFieldValues[`field_${field.id}`] || "",
+                value: dynamicFieldValues[`field_${field.id}`],
               }))
-              .filter((fv) => fv.value.trim() !== "")
+              .filter((fv) => {
+                if (fv.value === undefined) return false;
+                if (Array.isArray(fv.value)) return fv.value.length > 0;
+                return fv.value.trim() !== "";
+              })
           : undefined,
     };
 
@@ -193,7 +198,13 @@ export default function FiltersScreen() {
 
   const renderDynamicFilterField = (field: CategoryField) => {
     const fieldKey = `field_${field.id}`;
-    const fieldValue = dynamicFieldValues[fieldKey] || "";
+    const rawValue = dynamicFieldValues[fieldKey];
+    const fieldValue = typeof rawValue === "string" ? rawValue : "";
+    const checkboxValues = Array.isArray(rawValue)
+      ? rawValue
+      : typeof rawValue === "string" && rawValue
+        ? rawValue.split(",")
+        : [];
 
     switch (field.type) {
       case CategoryFieldType.NUMBER:
@@ -356,7 +367,6 @@ export default function FiltersScreen() {
         );
 
       case CategoryFieldType.CHECKBOX:
-        const checkboxValues = fieldValue ? fieldValue.split(",") : [];
         return (
           <AppView key={field.id} style={{ marginBottom: spacing.lg }}>
             <PlaceholderField
@@ -412,8 +422,10 @@ export default function FiltersScreen() {
               options={field.options || []}
               value={checkboxValues}
               onSelect={(value) => {
-                const selectedValues = Array.isArray(value) ? value : [value];
-                handleFieldValueChange(field.id, selectedValues.join(","));
+                const selectedValues = (
+                  Array.isArray(value) ? value : [value]
+                ).map(String);
+                handleFieldValueChange(field.id, selectedValues);
               }}
               multiple={true}
               title={`Select ${field.label.toLowerCase()}`}
