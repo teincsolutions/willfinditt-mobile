@@ -50,6 +50,8 @@ export default function HorizontalFilters({
 
   const getSortLabel = () => {
     switch (selectedSortValue) {
+      case "relevance":
+        return "Best Match";
       case "recent":
         return "Recent";
       case "oldest":

@@ -39,6 +39,7 @@ export interface Ad {
   latitude?: number;
   longitude?: number;
   contactPhone?: string;
+  contactPhone2?: string | null;
   contactEmail?: string;
   isNegotiable: boolean;
   expiresAt?: string;
@@ -121,6 +122,7 @@ export interface CreateAdRequest {
     AdStatus.SOLD | AdStatus.SUSPENDED | AdStatus.EXPIRED | AdStatus.ACTIVE
   >;
   contactPhone?: string;
+  contactPhone2?: string | null;
   contactEmail?: string;
   isNegotiable?: boolean;
   fieldValues?: {
