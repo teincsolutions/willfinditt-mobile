@@ -79,17 +79,6 @@
     "plugins": [
       "expo-router",
       [
-        "react-native-fbsdk-next",
-        {
-          "appID": "1607661394152878",
-          "displayName": "Willfinditt",
-          "scheme": "fb1607661394152878",
-          "isAutoInitEnabled": false,
-          "autoLogAppEventsEnabled": false,
-          "advertiserIDCollectionEnabled": false
-        }
-      ],
-      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.jpg",
