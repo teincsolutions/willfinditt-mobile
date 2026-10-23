@@ -3,9 +3,10 @@ import ProductCardSkeleton from "@/components/ads/ProductCardSkeleton";
 import { SelectableListSheet } from "@/components/bottom-sheet/SelectableBottomSheet";
 import SheetRadioOptionItem from "@/components/bottom-sheet/SheetRadioOptionItem";
 import HorizontalFilters from "@/components/search/HorizontalFilters";
+import FeaturedCategoryFilters from "@/components/search/FeaturedCategoryFilters";
 import ResultsCount from "@/components/search/ResultsCount";
 import { SearchBarPlaceholder } from "@/components/search/SearchBarPlaceholder";
-import SortModal, { SortOption } from "@/components/search/SortModal";
+import SortModal, { SORT_OPTIONS, SortOption } from "@/components/search/SortModal";
 import AppText from "@/components/ui/AppText";
 import AppView from "@/components/ui/AppView";
 import { Header } from "@/components/ui/Header";
@@ -69,9 +70,16 @@ export default function ResultsScreen() {
   const [isGrid, setIsGrid] = useState(true);
 
   // Derived sort value for display
-  const selectedSortValue = `${filters?.sortBy || "createdAt"}-${
-    filters?.sortOrder || "desc"
-  }`;
+  const hasQuery = Boolean(searchQuery.trim());
+  const effectiveSortBy =
+    filters?.sortBy || (hasQuery ? "relevance" : "createdAt");
+  const effectiveSortOrder = filters?.sortOrder || "desc";
+  const selectedSortValue =
+    SORT_OPTIONS.find(
+      (option) =>
+        option.sortBy === effectiveSortBy &&
+        option.sortOrder === effectiveSortOrder,
+    )?.value || (hasQuery ? "relevance" : "recent");
 
   // Update filters from URL params on mount - handle fresh searches
   useEffect(() => {
@@ -82,6 +90,8 @@ export default function ResultsScreen() {
           query: params.query,
           categoryIds: undefined,
           categoryFields: undefined,
+          sortBy: "relevance",
+          sortOrder: "desc",
           page: 1,
         });
         setSearchQuery(params.query);
@@ -96,6 +106,8 @@ export default function ResultsScreen() {
           setFilters({
             query: undefined,
             categoryIds: [params.categoryId],
+            sortBy: "createdAt",
+            sortOrder: "desc",
             page: 1,
           });
           setSearchQuery("");
@@ -119,8 +131,8 @@ export default function ResultsScreen() {
       conditions: filters?.conditions,
       priceMin: filters?.priceMin,
       priceMax: filters?.priceMax,
-      sortBy: filters?.sortBy || "createdAt",
-      sortOrder: filters?.sortOrder || "desc",
+      sortBy: effectiveSortBy,
+      sortOrder: effectiveSortOrder,
       categoryFields: filters?.categoryFields,
     },
   };
@@ -142,7 +154,14 @@ export default function ResultsScreen() {
 
   const handleClearSearch = () => {
     setSearchQuery("");
-    setQuery(undefined);
+    // Clear the query and return to the default (non-relevance) sort in one
+    // update, so the two changes cannot overwrite each other.
+    setFilters({
+      query: undefined,
+      sortBy: "createdAt",
+      sortOrder: "desc",
+      page: 1,
+    });
   };
 
   const handleSortSelect = (option: SortOption) => {
@@ -195,6 +214,12 @@ export default function ResultsScreen() {
           totalResults={totalResults}
           activeFiltersCount={activeFiltersCount}
           onClearAll={clearAllFilters}
+        />
+
+        {/* Featured filters for the selected category */}
+        <FeaturedCategoryFilters
+          categoryId={categoryId || ""}
+          category={selectedCategory}
         />
 
         {/* Horizontal Filters */}

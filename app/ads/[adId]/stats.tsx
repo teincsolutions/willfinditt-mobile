@@ -32,6 +32,7 @@ export default function EditAdScreen() {
         images: formData.images,
         address: formData.address,
         contactPhone: formData.contactPhone,
+        contactPhone2: formData.contactPhone2,
         contactEmail: formData.contactEmail,
         isNegotiable: formData.isNegotiable,
         categoryId: formData.categoryId,
@@ -111,6 +112,7 @@ export default function EditAdScreen() {
     images: ad.images,
     address: ad.address,
     contactPhone: ad.contactPhone,
+    contactPhone2: ad.contactPhone2,
     contactEmail: ad.contactEmail,
     isNegotiable: ad.isNegotiable,
     fieldValues:

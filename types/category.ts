@@ -1,5 +1,13 @@
 import type { CategoryFieldType } from "./enums";
 
+export type FeaturedDisplayStyle = "chips" | "buttons" | "cards";
+
+export interface FeaturedPriceBand {
+  label: string;
+  min?: number;
+  max?: number;
+}
+
 // Core Category Types
 export interface Category {
   id: string;
@@ -10,6 +18,11 @@ export interface Category {
   parentId?: string;
   isActive?: boolean;
   sortOrder?: number;
+  featuredPriceEnabled?: boolean;
+  featuredPriceLabel?: string;
+  featuredPriceDisplay?: FeaturedDisplayStyle;
+  featuredPriceOrder?: number;
+  featuredPriceBands?: FeaturedPriceBand[];
   createdAt?: string;
   updatedAt?: string;
   parent?: Category;
@@ -23,6 +36,7 @@ export interface Category {
 export interface Option {
   label: string;
   value: string;
+  icon?: string;
 }
 
 export interface CategoryField {
@@ -36,6 +50,9 @@ export interface CategoryField {
   // JSON field from Prisma
   validation?: any; // JSON field from Prisma
   sortOrder: number;
+  showInFeaturedFilters?: boolean;
+  featuredDisplay?: FeaturedDisplayStyle;
+  featuredOrder?: number;
   createdAt?: string;
   updatedAt?: string;
 }
