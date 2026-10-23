@@ -1,8 +1,9 @@
 import AppText from "@/components/ui/AppText";
+import { ProgressiveImage } from "@/components/ui/ProgressiveImage";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { getImageMeta } from "@/lib/imageMeta";
 import { Ad } from "@/types";
-import { Image } from "expo-image";
 import React from "react";
 import { Pressable } from "react-native";
 
@@ -27,8 +28,9 @@ export function ProductCardSmall({ ad, onPress }: ProductCardSmallProps) {
         },
       ]}
     >
-      <Image
-        source={{ uri: ad.images?.[0] }}
+      <ProgressiveImage
+        uri={ad.images?.[0]}
+        thumbnailUri={getImageMeta(ad)?.thumbnailUrl ?? undefined}
         style={{ width: 120, height: 90, borderRadius: radius.md }}
         contentFit="cover"
         placeholder={{ blurhash }}

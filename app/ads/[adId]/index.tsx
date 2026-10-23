@@ -170,6 +170,7 @@ export default function AdDetailsScreen() {
               </AppView>
             }
             images={ad?.images}
+            imageMeta={ad?.imageMeta}
             showPagination={false}
           />
           <AdInfoBlock ad={ad} />

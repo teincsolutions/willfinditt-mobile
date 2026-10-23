@@ -1,9 +1,10 @@
 import AppText from "@/components/ui/AppText";
+import { ProgressiveImage } from "@/components/ui/ProgressiveImage";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useSaveAd, useUnsaveAd } from "@/hooks/useAds";
 import { formatCurrency } from "@/lib/formatCurrency";
+import { getImageMeta, imageHeightForWidth } from "@/lib/imageMeta";
 import { Ad } from "@/types";
-import { Image, useImage } from "expo-image";
 import React, { useEffect, useState } from "react";
 import {
   Dimensions,
@@ -20,6 +21,9 @@ import { SelectButton } from "../ui/SelectButton";
 const { width: DEVICE_WIDTH } = Dimensions.get("window");
 
 const blurhash = "LKO2?U%2Tw=w]~RBVZRi};RPxuwH";
+
+/** Fallback height when the API has no dimensions for the image. */
+const DEFAULT_IMAGE_HEIGHT = 150;
 
 export default function ProductCard({
   ad,
@@ -49,18 +53,11 @@ export default function ProductCard({
   const saveAdMutation = useSaveAd();
   const unsaveAdMutation = useUnsaveAd();
 
-  // useImage hook returns image info once fetched and loaded
-  const imageRef = useImage(image);
-
-  const [calculatedHeight, setCalculatedHeight] = useState(150);
-
-  useEffect(() => {
-    if (imageRef?.width && imageRef?.height) {
-      // Calculate the new height based on the fixed width and original aspect ratio
-      const newHeight = imageRef.height * (width / imageRef.width);
-      setCalculatedHeight(newHeight);
-    }
-  }, [imageRef?.width, imageRef?.height, width]);
+  // The API ships the original pixel size with every image, so the card can
+  // reserve the right height up front instead of downloading the full image
+  // just to measure it.
+  const meta = getImageMeta(ad);
+  const imageHeight = imageHeightForWidth(meta, width) ?? DEFAULT_IMAGE_HEIGHT;
 
   // Sync isSaved state with ad prop
   useEffect(() => {
@@ -99,13 +96,14 @@ export default function ProductCard({
       onPress={selectMode ? () => onSelectToggle?.(!isSelected) : onPress}
     >
       {/* IMAGE */}
-      <Image
-        source={{ uri: image }}
+      <ProgressiveImage
+        uri={image}
+        thumbnailUri={meta?.thumbnailUrl ?? undefined}
         contentFit="cover"
         style={[
           styles.image,
           {
-            height: calculatedHeight,
+            height: imageHeight,
             width: "100%",
             backgroundColor: undefined,
           },
