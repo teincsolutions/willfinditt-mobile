@@ -17,7 +17,6 @@ import { useAd, useAdActions, useInfiniteAds } from "@/hooks/useAds";
 import { useAuth } from "@/hooks/useAuth";
 import { useReportAd } from "@/hooks/useModeration";
 import { useTheme } from "@/hooks/useTheme";
-import { useUser } from "@/hooks/useUser";
 import { Entypo, Feather, MaterialIcons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
 import { router, useLocalSearchParams } from "expo-router";
@@ -51,7 +50,6 @@ export default function AdDetailsScreen() {
   const relatedAds = ads?.pages.flatMap((page) => page.data) || [];
   const reviewSheetRef = useRef<BottomSheet>(null);
   const reportSheetRef = useRef<BottomSheet>(null);
-  const { data: user } = useUser(ad?.userId);
   const { mutateAsync: reportAd, isPending: isReporting } = useReportAd();
 
   const {
@@ -177,8 +175,8 @@ export default function AdDetailsScreen() {
 
           <SellerRating
             style={{ marginHorizontal: spacing.md }}
-            rating={user?.sellerProfile?.rating || 0}
-            totalReviews={user?.sellerProfile?.totalReviews || 0}
+            rating={ad?.user?.sellerProfile?.rating || 0}
+            totalReviews={ad?.user?.sellerProfile?.totalReviews || 0}
             onReviewPress={handleReviewPress}
           />
 

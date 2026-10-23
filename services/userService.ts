@@ -14,12 +14,6 @@ export const userService = {
     return response.data;
   },
 
-  // Get public user profile by ID
-  getUserById: async (userId: string): Promise<User> => {
-    const response = await api.get<User>(`/api/v1/users/${userId}`);
-    return response.data;
-  },
-
   // Request email change with verification
   requestEmailChange: async (newEmail: string, currentPassword: string): Promise<{ message: string }> => {
     const response = await api.post<{ message: string }>('/api/v1/users/change-email', {
