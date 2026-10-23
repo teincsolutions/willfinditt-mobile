@@ -1,21 +1,18 @@
 import { userService } from "@/services/userService";
 import type { User } from "@/types";
 import { mmkvStorage } from "@/utils/mmkvStorage";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-export const useUser = (userId?: string) => {
+export const useUser = () => {
   const queryClient = useQueryClient();
 
-  // Get user by ID (public profile)
-  const userQuery = useQuery({
-    queryKey: ["user", userId],
-    queryFn: async () => {
-      if (!userId) throw new Error("User ID is required");
-      return await userService.getUserById(userId);
-    },
-    enabled: !!userId,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
+  // NOTE: there is deliberately no "get user by id" query here.
+  // `GET /api/v1/users/:id` is restricted to admins and moderators, so
+  // calling it from the app returned 403 for every regular user.
+  //
+  // Public seller data comes from `GET /api/v1/sellers/:id` (see
+  // `useSeller`), and an ad's own response already carries the seller's
+  // `sellerProfile` (rating, totalReviews, isVerified).
 
   // Request email change mutation
   const requestEmailChangeMutation = useMutation({
@@ -76,9 +73,6 @@ export const useUser = (userId?: string) => {
   });
 
   return {
-    // Query
-    ...userQuery,
-    
     // Email change
     requestEmailChange: requestEmailChangeMutation.mutate,
     requestEmailChangeAsync: requestEmailChangeMutation.mutateAsync,
