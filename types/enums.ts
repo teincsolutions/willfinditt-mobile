@@ -40,6 +40,7 @@ export enum CategoryFieldType {
   TEXTAREA = "TEXTAREA",
   DATE = "DATE",
   BOOLEAN = "BOOLEAN",
+  IMAGE = "IMAGE",
 }
 
 export enum MessageType {

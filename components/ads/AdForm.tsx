@@ -13,27 +13,32 @@ import { useAuth } from "@/hooks/useAuth";
 import { useCategory } from "@/hooks/useCategories";
 import { useCategoryFields } from "@/hooks/useCategoryFields";
 import { useCategorySelection } from "@/hooks/useCategorySelection";
+import { useCategoryPicker } from "@/hooks/useCategoryPicker";
 import { useCityById } from "@/hooks/useLocations";
 import { useLocationSelection } from "@/hooks/useLocationSelection";
 import { useTheme } from "@/hooks/useTheme";
 import {
-    AdCondition,
-    CategoryField,
-    CategoryFieldType,
-    UpdateAdRequest,
+  CategoryFormConfig,
+  resolveEffectiveFormConfig,
+} from "@/lib/categoryFormConfig";
+import {
+  AdCondition,
+  CategoryField,
+  CategoryFieldType,
+  UpdateAdRequest,
 } from "@/types";
 import { Feather } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
 import { router } from "expo-router";
 import { setNestedObjectValues, useFormik } from "formik";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Keyboard,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    View,
+  ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  View,
 } from "react-native";
 import { RichEditor } from "react-native-pell-rich-editor";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -74,40 +79,116 @@ const conditionOptions = [
 
 const currencyOptions = [{ value: "GHS", name: "GHS" }];
 
-// Helper function to build dynamic validation schema based on category fields
+function flattenAllCategoryFields(fields?: CategoryField[]): CategoryField[] {
+  if (!fields || !Array.isArray(fields)) return [];
+  const result: CategoryField[] = [];
+  const walk = (list: CategoryField[]) => {
+    for (const item of list) {
+      result.push(item);
+      if (item.children && item.children.length > 0) {
+        walk(item.children);
+      }
+    }
+  };
+  walk(fields);
+  return result;
+}
+
+function isChildFieldActive(
+  child: CategoryField,
+  parentRawValue: unknown
+): boolean {
+  if (!child.parentFieldId) return true;
+  if (parentRawValue === undefined || parentRawValue === null || parentRawValue === "") {
+    return false;
+  }
+  const expected = String(child.parentOptionValue ?? "");
+  if (Array.isArray(parentRawValue)) {
+    return parentRawValue.map(String).includes(expected);
+  }
+  const strVal = String(parentRawValue);
+  if (strVal.includes(",")) {
+    return strVal
+      .split(",")
+      .map((s) => s.trim())
+      .includes(expected);
+  }
+  return strVal === expected;
+}
+
+function collectVisibleCategoryFields(
+  roots: CategoryField[] | undefined,
+  values: Record<string, any>
+): CategoryField[] {
+  if (!roots || !Array.isArray(roots)) return [];
+  const visible: CategoryField[] = [];
+  const walk = (list: CategoryField[]) => {
+    for (const field of list) {
+      visible.push(field);
+      if (field.children && field.children.length > 0) {
+        const parentVal = values[`field_${field.id}`];
+        const matchingChildren = field.children.filter((c) =>
+          isChildFieldActive(c, parentVal)
+        );
+        if (matchingChildren.length > 0) {
+          walk(matchingChildren);
+        }
+      }
+    }
+  };
+  walk(roots);
+  return visible;
+}
+
+// Helper function to build dynamic validation schema based on visible category fields & formConfig
 const buildValidationSchema = (
-  categoryFields?: CategoryField[],
+  visibleFields?: CategoryField[],
+  formConfig?: CategoryFormConfig,
+  hasImageCategoryFields?: boolean
 ): Yup.AnyObjectSchema => {
+  const imagesOptional = Boolean(
+    formConfig?.imagesOptional || hasImageCategoryFields
+  );
+
   const schemaFields: any = {
     title: Yup.string()
       .required("Title is required")
       .min(3, "Title must be at least 3 characters")
       .max(200, "Title must not exceed 200 characters"),
-    description: Yup.string()
-      .required("Description is required")
-      .min(10, "Description must be at least 10 characters"),
-    price: Yup.number()
-      .required("Price is required")
-      .typeError("Price must be a valid number"),
+    nickname: Yup.string().max(60, "Nickname must not exceed 60 characters").optional(),
+    description: formConfig?.hideDescription
+      ? Yup.string().optional()
+      : Yup.string()
+          .required("Description is required")
+          .min(10, "Description must be at least 10 characters"),
+    price: formConfig?.hidePrice
+      ? Yup.number().nullable().optional()
+      : Yup.number()
+          .required("Price is required")
+          .typeError("Price must be a valid number"),
     currency: Yup.string().required("Currency is required"),
     categoryId: Yup.string().required("Category is required"),
     cityId: Yup.string().required("City is required"),
-    images: Yup.array()
-      .of(Yup.string())
-      .min(1, "At least one image is required")
-      .max(5, "Maximum 5 images allowed"),
+    images: imagesOptional
+      ? Yup.array().of(Yup.string()).max(5, "Maximum 5 images allowed")
+      : Yup.array()
+          .of(Yup.string())
+          .min(1, "At least one image is required")
+          .max(5, "Maximum 5 images allowed"),
     address: Yup.string(),
     contactPhone: Yup.string().matches(
       /^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$/,
-      "Invalid phone number format",
+      { message: "Invalid phone number format", excludeEmptyString: true }
     ),
     contactPhone2: Yup.string().matches(
       /^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$/,
-      { message: "Invalid phone number format", excludeEmptyString: true },
+      { message: "Invalid phone number format", excludeEmptyString: true }
     ),
-    contactEmail: Yup.string()
-      .email("Invalid email address")
-      .required("Contact email is required"),
+    contactEmail: formConfig?.contactOptional
+      ? Yup.string().email("Invalid email address").optional()
+      : Yup.string()
+          .email("Invalid email address")
+          .required("Contact email is required"),
     isNegotiable: Yup.boolean(),
     status: Yup.string().oneOf(["DRAFT", "PENDING"]),
     condition: Yup.string().oneOf(Object.values(AdCondition)).optional(),
@@ -115,22 +196,20 @@ const buildValidationSchema = (
       Yup.object().shape({
         categoryFieldId: Yup.string().required(),
         value: Yup.string(),
-      }),
+      })
     ),
   };
 
-  // Add dynamic field validations
-  if (categoryFields && categoryFields.length > 0) {
-    categoryFields.forEach((field) => {
+  // Add dynamic field validations for visible fields only
+  if (visibleFields && visibleFields.length > 0) {
+    visibleFields.forEach((field) => {
       const fieldKey = `field_${field.id}`;
 
       if (field.isRequired) {
-        // Basic required validation
         let fieldSchema: any = Yup.string().required(
-          `${field.label} is required`,
+          `${field.label} is required`
         );
 
-        // Apply type-specific validation
         if (field.type === CategoryFieldType.NUMBER) {
           fieldSchema = Yup.number()
             .typeError(`${field.label} must be a number`)
@@ -139,18 +218,17 @@ const buildValidationSchema = (
           fieldSchema = Yup.boolean().required(`${field.label} is required`);
         }
 
-        // Apply custom validation rules from field.validation
         if (field.validation) {
           if (field.validation.min !== undefined) {
             if (field.type === CategoryFieldType.NUMBER) {
               fieldSchema = fieldSchema.min(
                 field.validation.min,
-                `${field.label} must be at least ${field.validation.min}`,
+                `${field.label} must be at least ${field.validation.min}`
               );
             } else {
               fieldSchema = fieldSchema.min(
                 field.validation.min,
-                `${field.label} must be at least ${field.validation.min} characters`,
+                `${field.label} must be at least ${field.validation.min} characters`
               );
             }
           }
@@ -159,12 +237,12 @@ const buildValidationSchema = (
             if (field.type === CategoryFieldType.NUMBER) {
               fieldSchema = fieldSchema.max(
                 field.validation.max,
-                `${field.label} must not exceed ${field.validation.max}`,
+                `${field.label} must not exceed ${field.validation.max}`
               );
             } else {
               fieldSchema = fieldSchema.max(
                 field.validation.max,
-                `${field.label} must not exceed ${field.validation.max} characters`,
+                `${field.label} must not exceed ${field.validation.max} characters`
               );
             }
           }
@@ -172,14 +250,13 @@ const buildValidationSchema = (
           if (field.validation.pattern) {
             fieldSchema = fieldSchema.matches(
               new RegExp(field.validation.pattern),
-              field.validation.message || `${field.label} format is invalid`,
+              field.validation.message || `${field.label} format is invalid`
             );
           }
         }
 
         schemaFields[fieldKey] = fieldSchema;
       } else {
-        // Optional field validation
         if (field.type === CategoryFieldType.NUMBER) {
           schemaFields[fieldKey] = Yup.number()
             .typeError(`${field.label} must be a number`)
@@ -207,7 +284,12 @@ export default function AdForm({
   const businessProfilePhone = user?.sellerProfile ? user?.phone : undefined;
   const defaultContactPhone =
     businessProfilePhone || initialData?.contactPhone || user?.phone || "";
-  const { selectedCategoryId, setSelectedCategoryId } = useCategorySelection();
+  const {
+    selectedCategoryId,
+    selectedParentCategoryId,
+    setSelectedCategoryId,
+  } = useCategorySelection();
+  const { openCategoryPicker } = useCategoryPicker();
   const { selectedCityId, setSelectedCityId } = useLocationSelection();
 
   // Draft restore (create flow only): draft values seed a fresh form.
@@ -216,22 +298,18 @@ export default function AdForm({
     | Record<string, any>
     | undefined;
   const dv: Record<string, any> = draftValues ?? {};
-  // Boundary casts: keep every seeded value concretely typed so formik's
-  // inferred value/error types don't degrade to `any`.
   const draftStr = (v: unknown): string => (typeof v === "string" ? v : "");
   const draftUrls = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((i): i is string => typeof i === "string") : [];
   const draftFieldValues = (
-    v: unknown,
+    v: unknown
   ): { categoryFieldId: string; value: string }[] =>
     Array.isArray(v)
       ? v.filter(
-          (
-            i,
-          ): i is { categoryFieldId: string; value: string } =>
+          (i): i is { categoryFieldId: string; value: string } =>
             typeof i === "object" &&
             i !== null &&
-            typeof (i as any).categoryFieldId === "string",
+            typeof (i as any).categoryFieldId === "string"
         )
       : [];
   const draftPrice =
@@ -250,41 +328,58 @@ export default function AdForm({
     [key: string]: boolean;
   }>({});
 
-  // Fetch category fields for dynamic form rendering
-  // refetch is used to force fresh data on mount to prevent 400 errors from stale cache
+  // Fetch category fields (tree with nested children) for dynamic form rendering
   const {
-    data: categoryFields,
+    data: categoryFieldsTree,
     isLoading: loadingFields,
     isFetching: fetchingFields,
     refetch: refetchCategoryFields,
   } = useCategoryFields(selectedCategoryId || initialData?.categoryId || "");
 
+  const allCategoryFields = useMemo(
+    () => flattenAllCategoryFields(categoryFieldsTree),
+    [categoryFieldsTree]
+  );
+
+  const hasImageCategoryFields = useMemo(
+    () => allCategoryFields.some((f) => f.type === CategoryFieldType.IMAGE),
+    [allCategoryFields]
+  );
+
   // Force refresh category fields when component mounts or category changes
-  // This ensures we always have the latest field definitions from the server
   useEffect(() => {
     if (selectedCategoryId || initialData?.categoryId) {
       refetchCategoryFields();
     }
   }, [selectedCategoryId, initialData?.categoryId]);
 
-  const { data: selectedCategory } = useCategory(selectedCategoryId || "");
+  const { data: selectedCategory } = useCategory(
+    selectedCategoryId || initialData?.categoryId || ""
+  );
+  const { data: selectedParentCategory } = useCategory(
+    selectedCategory?.parentId || selectedParentCategoryId || ""
+  );
   const { data: selectedCity } = useCityById(selectedCityId || "");
 
-  // Stable identity of the ad being edited. edit.tsx rebuilds `initialData`
-  // as a fresh object every render, so effects must key on VALUES here —
-  // otherwise picking a new subcategory gets wiped back to the old category.
+  const formConfig = useMemo(
+    () =>
+      resolveEffectiveFormConfig(selectedCategory, selectedParentCategory),
+    [selectedCategory, selectedParentCategory]
+  );
+
   const hydrationKey = initialData
     ? `${initialData.title ?? ""}|${initialData.categoryId ?? ""}|${initialData.cityId ?? ""}`
     : "";
   const hydratedKeyRef = useRef("");
 
-  // Initialize formik with dynamic validation schema
+  // Initialize formik
   const formik = useFormik({
     initialValues: {
       title: initialData?.title || draftStr(dv.title),
+      nickname: initialData?.nickname || draftStr(dv.nickname),
       description: initialData?.description || draftStr(dv.description),
       price: initialData
-        ? Number(initialData?.price)
+        ? Number(initialData?.price ?? 0)
         : Number.isFinite(draftPrice)
           ? draftPrice
           : NaN,
@@ -318,8 +413,8 @@ export default function AdForm({
         (typeof dv.isNegotiable === "boolean" ? dv.isNegotiable : false),
       fieldValues:
         initialData?.fieldValues || draftFieldValues(dv.fieldValues),
-      // Dynamic field values
-      ...(categoryFields?.reduce(
+      // Dynamic field values (for all root + nested conditional fields)
+      ...(allCategoryFields.reduce(
         (acc, field) => {
           const existingValue = (
             initialData?.fieldValues || draftFieldValues(dv.fieldValues)
@@ -327,41 +422,76 @@ export default function AdForm({
           acc[`field_${field.id}`] = existingValue?.value || "";
           return acc;
         },
-        {} as Record<string, string>,
+        {} as Record<string, string>
       ) || {}),
     },
-    validationSchema: buildValidationSchema(categoryFields),
-    // Rehydrate exactly once per ad (when its data first arrives). Never on
-    // category switch — otherwise the user's in-progress edits get wiped.
+    validationSchema: Yup.lazy((values) => {
+      const visible = collectVisibleCategoryFields(
+        categoryFieldsTree,
+        (values || {}) as Record<string, any>
+      );
+      return buildValidationSchema(
+        visible,
+        formConfig,
+        hasImageCategoryFields
+      );
+    }),
     enableReinitialize:
       hydrationKey !== "" && hydrationKey !== hydratedKeyRef.current,
     onSubmit: (values) => {
-      // Build fieldValues from dynamic fields
+      const visible = collectVisibleCategoryFields(
+        categoryFieldsTree,
+        values as Record<string, any>
+      );
+
+      // Build fieldValues from active/visible dynamic fields
       const fieldValues =
-        categoryFields
-          ?.map((field) => ({
+        visible
+          .map((field) => ({
             categoryFieldId: field.id,
             value:
               (values[`field_${field.id}` as keyof typeof values] as string) ||
               "",
+            type: field.type,
           }))
           .filter((fv) => fv.value.trim() !== "") || [];
 
+      const categoryImageUrls = fieldValues
+        .filter((fv) => fv.type === CategoryFieldType.IMAGE && fv.value)
+        .map((fv) => fv.value);
+
+      const effectiveImages =
+        values.images && values.images.length > 0
+          ? values.images
+          : categoryImageUrls;
+
       const formData: UpdateAdRequest = {
         title: values.title.trim(),
-        description: values.description.trim(),
-        price: Number(values.price),
+        description: formConfig.hideDescription
+          ? (values.description || "").trim()
+          : values.description.trim(),
+        price: formConfig.hidePrice
+          ? undefined
+          : Number.isFinite(Number(values.price))
+            ? Number(values.price)
+            : 0,
         currency: values.currency,
-        condition: values.condition,
+        condition: formConfig.hideCondition ? undefined : values.condition,
         categoryId: values.categoryId,
-        images: values.images,
+        images: effectiveImages,
         address: values.address?.trim(),
-        contactPhone: values.contactPhone?.trim(),
+        contactPhone: values.contactPhone?.trim() || undefined,
         contactPhone2: values.contactPhone2?.trim() || null,
-        contactEmail: values.contactEmail.trim(),
-        isNegotiable: values.isNegotiable,
+        contactEmail: values.contactEmail?.trim() || undefined,
+        nickname: formConfig.hideSellerInfo
+          ? values.nickname?.trim() || undefined
+          : undefined,
+        isNegotiable: formConfig.hidePrice ? false : values.isNegotiable,
         status: values.status,
-        fieldValues,
+        fieldValues: fieldValues.map(({ categoryFieldId, value }) => ({
+          categoryFieldId,
+          value,
+        })),
         cityId: values.cityId,
       };
 
@@ -375,8 +505,6 @@ export default function AdForm({
     }
   }, [hydrationKey]);
 
-  // Seed the shared pickers from the ad being edited. Guarded by previous
-  // VALUE so a freshly picked subcategory survives parent re-renders.
   const prevInitCategoryRef = useRef<string | undefined>(undefined);
   const prevInitCityRef = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -398,15 +526,12 @@ export default function AdForm({
     }
   }, [initialData, selectedCategoryId, selectedCityId]);
 
-  // Keep dynamic `field_*` keys in sync when the category (and its fields)
-  // changes: add new keys (from saved values when they match), drop keys of
-  // the previous category, and clear their touched state. Other values are
-  // never touched here.
+  // Keep dynamic `field_*` keys in sync when the category (and its fields) changes
   useEffect(() => {
-    if (!categoryFields) {
+    if (!allCategoryFields || allCategoryFields.length === 0) {
       return;
     }
-    const nextKeys = new Set(categoryFields.map((f) => `field_${f.id}`));
+    const nextKeys = new Set(allCategoryFields.map((f) => `field_${f.id}`));
     const values = formik.values as Record<string, any>;
     const nextValues: Record<string, any> = { ...values };
     let changed = false;
@@ -416,11 +541,11 @@ export default function AdForm({
         changed = true;
       }
     }
-    for (const field of categoryFields) {
+    for (const field of allCategoryFields) {
       const key = `field_${field.id}`;
       if (!(key in nextValues)) {
         const existing = initialData?.fieldValues?.find(
-          (fv) => fv.categoryFieldId === field.id,
+          (fv) => fv.categoryFieldId === field.id
         );
         nextValues[key] = existing?.value || "";
         changed = true;
@@ -437,7 +562,7 @@ export default function AdForm({
       formik.setTouched(nextTouched, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryFields]);
+  }, [allCategoryFields]);
 
   useEffect(() => {
     if (selectedCategoryId) {
@@ -448,8 +573,6 @@ export default function AdForm({
     }
   }, [selectedCategoryId, selectedCityId]);
 
-  // Draft restore: seed the shared pickers once on mount (create flow).
-  // Guarded so a fresh user pick is never overwritten by the draft.
   const draftRestoredRef = useRef(false);
   useEffect(() => {
     if (!autosaveDraft || initialData || draftRestoredRef.current) return;
@@ -463,8 +586,6 @@ export default function AdForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Draft autosave: persist (debounced) as the user edits. Clears the draft
-  // when the form goes back to pristine so stale drafts never resurrect.
   useEffect(() => {
     if (!autosaveDraft || initialData) return;
     const timer = setTimeout(() => {
@@ -479,8 +600,6 @@ export default function AdForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formik.values, selectedCategoryId, selectedCityId]);
 
-  // Submit stays tappable even when invalid: surface every error inline
-  // and explain via toast instead of silently swallowing the press.
   const handleSubmitPress = async () => {
     const errors = await formik.validateForm();
     if (Object.keys(errors).length > 0) {
@@ -492,34 +611,69 @@ export default function AdForm({
   };
 
   const handleSaveAsDraft = () => {
-    // Set status to DRAFT and submit
     formik.setFieldValue("status", "DRAFT");
     formik.handleSubmit();
   };
 
-  // Handle images uploaded from AdImageUploader
   const handleImagesUploaded = (uploadedUrls: string[]) => {
     formik.setFieldValue("images", uploadedUrls);
   };
 
-  const handleFieldValueChange = (fieldId: string, value: string) => {
-    formik.setFieldValue(`field_${fieldId}`, value);
+  const clearDescendantValues = (field: CategoryField) => {
+    if (!field.children || field.children.length === 0) return;
+    for (const child of field.children) {
+      formik.setFieldValue(`field_${child.id}`, "");
+      clearDescendantValues(child);
+    }
   };
 
-  const renderDynamicField = (field: CategoryField) => {
+  const handleFieldValueChange = (field: CategoryField, value: string) => {
+    const prevValue = (formik.values as any)[`field_${field.id}`];
+    formik.setFieldValue(`field_${field.id}`, value);
+    if (prevValue !== value && field.children && field.children.length > 0) {
+      for (const child of field.children) {
+        if (!isChildFieldActive(child, value)) {
+          formik.setFieldValue(`field_${child.id}`, "");
+          clearDescendantValues(child);
+        }
+      }
+    }
+  };
+
+  const renderSingleFieldControl = (field: CategoryField) => {
     const fieldKey = `field_${field.id}`;
     const fieldValue = (formik.values as any)[fieldKey] || "";
     const fieldError =
       (formik.touched as any)[fieldKey] && (formik.errors as any)[fieldKey];
 
     switch (field.type) {
+      case CategoryFieldType.IMAGE:
+        return (
+          <AppView key={field.id} style={{ marginBottom: spacing.md }}>
+            <AdImageUploader
+              label={field.label + (field.isRequired ? " *" : "")}
+              maxImages={1}
+              initialImages={fieldValue ? [fieldValue] : []}
+              autoUpload={true}
+              onImagesUploaded={(urls) =>
+                handleFieldValueChange(field, urls[0] || "")
+              }
+            />
+            {!!fieldError && typeof fieldError === "string" && (
+              <AppText style={{ color: colors.error, marginTop: spacing.xs }}>
+                {fieldError}
+              </AppText>
+            )}
+          </AppView>
+        );
+
       case CategoryFieldType.TEXT:
         return (
           <InputField
             key={field.id}
             label={field.label + (field.isRequired ? " *" : "")}
             value={fieldValue}
-            onChangeText={(value) => handleFieldValueChange(field.id, value)}
+            onChangeText={(value) => handleFieldValueChange(field, value)}
             onBlur={() => formik.setFieldTouched(fieldKey)}
             placeholder={`Enter ${field.label.toLowerCase()}`}
             error={fieldError}
@@ -533,7 +687,7 @@ export default function AdForm({
             key={field.id}
             label={field.label + (field.isRequired ? " *" : "")}
             value={fieldValue}
-            onChangeText={(value) => handleFieldValueChange(field.id, value)}
+            onChangeText={(value) => handleFieldValueChange(field, value)}
             onBlur={() => formik.setFieldTouched(fieldKey)}
             placeholder={`Enter ${field.label.toLowerCase()}`}
             keyboardType="numeric"
@@ -548,7 +702,7 @@ export default function AdForm({
             key={field.id}
             label={field.label + (field.isRequired ? " *" : "")}
             value={fieldValue}
-            onChangeText={(value) => handleFieldValueChange(field.id, value)}
+            onChangeText={(value) => handleFieldValueChange(field, value)}
             onBlur={() => formik.setFieldTouched(fieldKey)}
             placeholder={`Enter ${field.label.toLowerCase()}`}
             numberOfLines={4}
@@ -558,72 +712,6 @@ export default function AdForm({
         );
 
       case CategoryFieldType.SELECT:
-        return (
-          <AppView key={field.id} style={{ marginBottom: spacing.lg }}>
-            <PlaceholderField
-              label={field.label + (field.isRequired ? " *" : "")}
-              placeholder={`Select ${field.label.toLowerCase()}`}
-              error={typeof fieldError === "string" ? fieldError : undefined}
-              value={
-                field.options?.find((opt: any) => opt.value === fieldValue)
-                  ?.label || ""
-              }
-              onPress={() => {
-                setSelectModalVisible((prev) => ({
-                  ...prev,
-                  [field.id]: true,
-                }));
-              }}
-              inputStyle={{
-                backgroundColor: colors.selectBg,
-                paddingRight: spacing.sm,
-              }}
-              rightIcon={
-                <IconButton
-                  onPress={() => {
-                    setSelectModalVisible((prev) => ({
-                      ...prev,
-                      [field.id]: true,
-                    }));
-                  }}
-                  style={{
-                    backgroundColor: colors.iconLightGray,
-                    borderRadius: radius.sm,
-                  }}
-                  icon={
-                    <Feather
-                      name="chevron-down"
-                      size={icons.sm}
-                      color={colors.iconGray}
-                    />
-                  }
-                />
-              }
-              style={{ marginBottom: spacing.md }}
-            />
-
-            <SearchableSelectModal
-              key={field.id}
-              visible={selectModalVisible[field.id] || false}
-              onClose={() =>
-                setSelectModalVisible((prev) => ({
-                  ...prev,
-                  [field.id]: false,
-                }))
-              }
-              options={field.options || []}
-              value={fieldValue}
-              onSelect={(value) => {
-                handleFieldValueChange(field.id, value.toString());
-                setSelectModalVisible((prev) => ({
-                  ...prev,
-                  [field.id]: false,
-                }));
-              }}
-              title={`Select ${field.label.toLowerCase()}`}
-            />
-          </AppView>
-        );
       case CategoryFieldType.RADIO:
         return (
           <AppView key={field.id} style={{ marginBottom: spacing.lg }}>
@@ -681,7 +769,7 @@ export default function AdForm({
               options={field.options || []}
               value={fieldValue}
               onSelect={(value) => {
-                handleFieldValueChange(field.id, value.toString());
+                handleFieldValueChange(field, value.toString());
                 setSelectModalVisible((prev) => ({
                   ...prev,
                   [field.id]: false,
@@ -692,7 +780,7 @@ export default function AdForm({
           </AppView>
         );
 
-      case CategoryFieldType.CHECKBOX:
+      case CategoryFieldType.CHECKBOX: {
         const checkboxValues = fieldValue ? fieldValue.split(",") : [];
         return (
           <AppView key={field.id} style={{ marginBottom: spacing.lg }}>
@@ -752,13 +840,14 @@ export default function AdForm({
               value={checkboxValues}
               onSelect={(value) => {
                 const selectedValues = Array.isArray(value) ? value : [value];
-                handleFieldValueChange(field.id, selectedValues.join(","));
+                handleFieldValueChange(field, selectedValues.join(","));
               }}
               multiple={true}
               title={`Select ${field.label.toLowerCase()}`}
             />
           </AppView>
         );
+      }
 
       case CategoryFieldType.BOOLEAN:
         return (
@@ -767,7 +856,7 @@ export default function AdForm({
               label={field.label + (field.isRequired ? " *" : "")}
               value={fieldValue === "true"}
               onValueChange={(val) =>
-                handleFieldValueChange(field.id, val ? "true" : "false")
+                handleFieldValueChange(field, val ? "true" : "false")
               }
             />
             {!!fieldError && typeof fieldError === "string" && (
@@ -783,12 +872,45 @@ export default function AdForm({
     }
   };
 
+  // Recursively render a field and any active 2nd/3rd+ level conditional sub-fields
+  const renderDynamicFieldTree = (
+    field: CategoryField,
+    depth = 0
+  ): React.ReactNode => {
+    const parentRawValue = (formik.values as any)[`field_${field.id}`];
+    const activeChildren = (field.children || []).filter((child) =>
+      isChildFieldActive(child, parentRawValue)
+    );
+
+    return (
+      <View
+        key={field.id}
+        style={
+          depth > 0
+            ? {
+                marginLeft: spacing.sm,
+                paddingLeft: spacing.sm,
+                borderLeftWidth: 2,
+                borderLeftColor: colors.primary,
+              }
+            : undefined
+        }
+      >
+        {renderSingleFieldControl(field)}
+        {activeChildren.map((child) =>
+          renderDynamicFieldTree(child, depth + 1)
+        )}
+      </View>
+    );
+  };
+
+  const imagesAreOptional = Boolean(
+    formConfig.imagesOptional || hasImageCategoryFields
+  );
+
   return (
     <>
       <KeyboardAvoidingView
-        // iOS: the ScrollView below handles the keyboard via
-        // automaticallyAdjustKeyboardInsets, which also scrolls the focused
-        // input into view. Android: shrink the viewport to the IME height.
         behavior={Platform.OS === "android" ? "height" : undefined}
         style={{ flex: 1 }}
       >
@@ -798,27 +920,20 @@ export default function AdForm({
             padding: spacing.md,
             paddingBottom: insets.bottom + spacing.lg,
           }}
-          // Keep the focused field above the keyboard on iOS. The screen (and
-          // this view) already starts below the native header, so no vertical
-          // offset is needed — the previous offset shrank the usable area and
-          // let the keyboard cover the lower fields.
           automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           onScrollBeginDrag={() => Keyboard.dismiss()}
         >
-          {/*
-            Previously this was a <Pressable> that dismissed the keyboard on
-            press. It wrapped the whole form, including the WebView-based rich
-            editor, and swallowed the first tap meant for the editor - users
-            could not type until they tapped a toolbar action. Tap-to-dismiss is
-            now handled by the ScrollView (keyboardDismissMode="on-drag").
-          */}
           <>
             {/* Images */}
             <AppView style={{ marginBottom: spacing.lg }}>
               <AdImageUploader
-                label="Images * (Max 5)"
+                label={
+                  imagesAreOptional
+                    ? "Images (Optional, Max 5)"
+                    : "Images * (Max 5)"
+                }
                 maxImages={5}
                 initialImages={formik.values.images}
                 autoUpload={true}
@@ -826,7 +941,7 @@ export default function AdForm({
               />
               {formik.touched.images && formik.errors.images && (
                 <AppText style={{ color: colors.error, marginTop: spacing.xs }}>
-                  {formik.errors.images}
+                  {formik.errors.images as string}
                 </AppText>
               )}
             </AppView>
@@ -837,11 +952,12 @@ export default function AdForm({
                 label="Category *"
                 placeholder="Select a category"
                 value={selectedCategory ? selectedCategory.name : ""}
-                onPress={() => {
-                  router.push({
-                    pathname: "/ads/categories",
-                  });
-                }}
+                onPress={() =>
+                  openCategoryPicker(
+                    selectedCategoryId,
+                    selectedParentCategoryId
+                  )
+                }
                 inputStyle={{
                   backgroundColor: colors.selectBg,
                   paddingRight: spacing.sm,
@@ -849,9 +965,10 @@ export default function AdForm({
                 rightIcon={
                   <IconButton
                     onPress={() =>
-                      router.push({
-                        pathname: "/ads/categories",
-                      })
+                      openCategoryPicker(
+                        selectedCategoryId,
+                        selectedParentCategoryId
+                      )
                     }
                     style={{
                       backgroundColor: colors.iconLightGray,
@@ -870,7 +987,7 @@ export default function AdForm({
               />
               {formik.touched.categoryId && formik.errors.categoryId && (
                 <AppText style={{ color: colors.error, marginTop: spacing.xs }}>
-                  {formik.errors.categoryId}
+                  {formik.errors.categoryId as string}
                 </AppText>
               )}
             </AppView>
@@ -922,7 +1039,7 @@ export default function AdForm({
               />
               {formik.touched.cityId && formik.errors.cityId && (
                 <AppText style={{ color: colors.error, marginTop: spacing.xs }}>
-                  {formik.errors.cityId}
+                  {formik.errors.cityId as string}
                 </AppText>
               )}
             </AppView>
@@ -935,139 +1052,184 @@ export default function AdForm({
                 onChangeText={formik.handleChange("title")}
                 onBlur={formik.handleBlur("title")}
                 placeholder="Enter ad title"
-                error={formik.touched.title && formik.errors.title}
+                error={formik.touched.title && (formik.errors.title as string)}
                 style={{ marginBottom: spacing.md }}
               />
 
-              <RichTextArea
-                ref={richEditorRef}
-                label="Description *"
-                value={formik.values.description}
-                onChange={(text) => formik.setFieldValue("description", text)}
-                placeholder="Describe your item in detail"
-                style={{ marginBottom: spacing.md }}
-              />
-              {formik.touched.description && formik.errors.description && (
-                <AppText style={{ color: colors.error, marginTop: spacing.xs }}>
-                  {formik.errors.description}
-                </AppText>
+              {formConfig.hideSellerInfo && (
+                <InputField
+                  label="Nickname (Displayed publicly instead of your real name)"
+                  value={formik.values.nickname}
+                  onChangeText={formik.handleChange("nickname")}
+                  onBlur={formik.handleBlur("nickname")}
+                  placeholder="E.g. SunnyHeart24 (optional)"
+                  error={
+                    formik.touched.nickname && (formik.errors.nickname as string)
+                  }
+                  style={{ marginBottom: spacing.md }}
+                />
+              )}
+
+              {!formConfig.hideDescription && (
+                <>
+                  <RichTextArea
+                    ref={richEditorRef}
+                    label="Description *"
+                    value={formik.values.description}
+                    onChange={(text) =>
+                      formik.setFieldValue("description", text)
+                    }
+                    placeholder="Describe your item in detail"
+                    style={{ marginBottom: spacing.md }}
+                  />
+                  {formik.touched.description && formik.errors.description && (
+                    <AppText
+                      style={{ color: colors.error, marginTop: spacing.xs }}
+                    >
+                      {formik.errors.description as string}
+                    </AppText>
+                  )}
+                </>
               )}
             </AppView>
 
-            {/* Dynamic Category Fields — keep the section mounted while
-                fields load so new required inputs appear instead of a
-                dead submit */}
+            {/* Dynamic Category Fields (supports 2nd, 3rd+ level conditional fields and IMAGE fields) */}
             {formik.values.categoryId ? (
-              loadingFields || fetchingFields || !categoryFields ? (
+              loadingFields || fetchingFields || !categoryFieldsTree ? (
                 <AppView style={{ marginBottom: spacing.lg }}>
                   <ActivityIndicator />
                 </AppView>
-              ) : categoryFields.length > 0 ? (
+              ) : categoryFieldsTree.length > 0 ? (
                 <AppView style={{ marginBottom: spacing.lg }}>
-                  {categoryFields.map((field) => renderDynamicField(field))}
+                  {categoryFieldsTree.map((field) =>
+                    renderDynamicFieldTree(field, 0)
+                  )}
                 </AppView>
               ) : null
             ) : null}
 
             {/* Pricing */}
-            <AppView style={{ marginBottom: spacing.lg }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  gap: spacing.md,
-                  marginBottom: spacing.md,
-                }}
-              >
-                <View style={{ flex: 1 }}>
-                  <PlaceholderField
-                    label="Currency"
-                    value={formik.values.currency}
-                    placeholder="GHS"
-                    onPress={() => {
-                      currencySheetRef.current?.expand();
-                    }}
-                  />
+            {!formConfig.hidePrice && (
+              <AppView style={{ marginBottom: spacing.lg }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    gap: spacing.md,
+                    marginBottom: spacing.md,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <PlaceholderField
+                      label="Currency"
+                      value={formik.values.currency}
+                      placeholder="GHS"
+                      onPress={() => {
+                        currencySheetRef.current?.expand();
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 4 }}>
+                    <InputField
+                      label="Price *"
+                      value={
+                        Number.isFinite(Number(formik.values.price))
+                          ? formik.values.price.toString()
+                          : ""
+                      }
+                      onChangeText={formik.handleChange("price")}
+                      onBlur={formik.handleBlur("price")}
+                      placeholder="0.00"
+                      keyboardType="decimal-pad"
+                      error={
+                        formik.touched.price && (formik.errors.price as string)
+                      }
+                    />
+                  </View>
                 </View>
-                <View style={{ flex: 4 }}>
-                  <InputField
-                    label="Price *"
-                    value={
-                      formik.values.price ? formik.values.price.toString() : ""
-                    }
-                    onChangeText={formik.handleChange("price")}
-                    onBlur={formik.handleBlur("price")}
-                    placeholder="0.00"
-                    keyboardType="decimal-pad"
-                    error={formik.touched.price && formik.errors.price}
-                  />
-                </View>
-              </View>
 
-              <AppText
-                variant="sm"
-                style={{ marginBottom: spacing.md, flex: 5 }}
-              >
-                Set price to zero if you want to display{" "}
-                <AppText variant="sm" style={{ fontWeight: "bold" }}>
-                  "Contact for Price"
+                <AppText
+                  variant="sm"
+                  style={{ marginBottom: spacing.md, flex: 5 }}
+                >
+                  Set price to zero if you want to display{" "}
+                  <AppText variant="sm" style={{ fontWeight: "bold" }}>
+                    &quot;Contact for Price&quot;
+                  </AppText>
                 </AppText>
-              </AppText>
-              <ToggleSwitch
-                label="Negotiable Price"
-                description="Allow buyers to negotiate the price"
-                value={formik.values.isNegotiable}
-                onValueChange={(value) =>
-                  formik.setFieldValue("isNegotiable", value)
-                }
-              />
-            </AppView>
+                <ToggleSwitch
+                  label="Negotiable Price"
+                  description="Allow buyers to negotiate the price"
+                  value={formik.values.isNegotiable}
+                  onValueChange={(value) =>
+                    formik.setFieldValue("isNegotiable", value)
+                  }
+                />
+              </AppView>
+            )}
 
             {/* Condition */}
-            <AppView style={{ marginBottom: spacing.lg }}>
-              <PlaceholderField
-                label="Condition"
-                placeholder="Select condition"
-                value={
-                  formik.values.condition
-                    ? conditionOptions.find(
-                        (opt) => opt.value === formik.values.condition,
-                      )?.name
-                    : ""
-                }
-                onPress={() => {
-                  conditionSheetRef.current?.expand();
-                }}
-                rightIcon={
-                  <IconButton
-                    onPress={() => {
-                      conditionSheetRef.current?.expand();
-                    }}
-                    style={{
-                      backgroundColor: colors.iconLightGray,
-                      borderRadius: radius.sm,
-                    }}
-                    icon={
-                      <Feather
-                        name="chevron-down"
-                        size={icons.sm}
-                        color={colors.iconGray}
-                      />
-                    }
-                  />
-                }
-              />
-              {formik.touched.condition && formik.errors.condition && (
-                <AppText style={{ color: colors.error, marginTop: spacing.xs }}>
-                  {formik.errors.condition}
-                </AppText>
-              )}
-            </AppView>
+            {!formConfig.hideCondition && (
+              <AppView style={{ marginBottom: spacing.lg }}>
+                <PlaceholderField
+                  label="Condition"
+                  placeholder="Select condition"
+                  value={
+                    formik.values.condition
+                      ? conditionOptions.find(
+                          (opt) => opt.value === formik.values.condition
+                        )?.name
+                      : ""
+                  }
+                  onPress={() => {
+                    conditionSheetRef.current?.expand();
+                  }}
+                  rightIcon={
+                    <IconButton
+                      onPress={() => {
+                        conditionSheetRef.current?.expand();
+                      }}
+                      style={{
+                        backgroundColor: colors.iconLightGray,
+                        borderRadius: radius.sm,
+                      }}
+                      icon={
+                        <Feather
+                          name="chevron-down"
+                          size={icons.sm}
+                          color={colors.iconGray}
+                        />
+                      }
+                    />
+                  }
+                />
+                {formik.touched.condition && formik.errors.condition && (
+                  <AppText
+                    style={{ color: colors.error, marginTop: spacing.xs }}
+                  >
+                    {formik.errors.condition as string}
+                  </AppText>
+                )}
+              </AppView>
+            )}
 
             {/* Contact Information */}
             <AppView style={{ marginBottom: spacing.lg }}>
-              <AppText variant="lg" style={{ marginBottom: spacing.md }}>
+              <AppText variant="lg" style={{ marginBottom: spacing.xs }}>
                 Contact Information
+                {formConfig.contactOptional ? " (Optional)" : ""}
               </AppText>
+              {formConfig.contactOptional && (
+                <AppText
+                  variant="xs"
+                  style={{
+                    color: colors.textLightGray,
+                    marginBottom: spacing.md,
+                  }}
+                >
+                  Contact details are optional for this category. Users can chat
+                  with you in-app without seeing your phone number or email.
+                </AppText>
+              )}
 
               <InputField
                 label="Address"
@@ -1076,19 +1238,26 @@ export default function AdForm({
                 onBlur={formik.handleBlur("address")}
                 placeholder="Enter your address"
                 maxLength={100}
-                error={formik.touched.address && formik.errors.address}
+                error={
+                  formik.touched.address && (formik.errors.address as string)
+                }
                 style={{ marginBottom: spacing.md }}
               />
 
               <InputField
-                label="Contact Phone"
+                label={
+                  formConfig.contactOptional
+                    ? "Contact Phone (Optional)"
+                    : "Contact Phone"
+                }
                 value={formik.values.contactPhone}
                 onChangeText={formik.handleChange("contactPhone")}
                 onBlur={formik.handleBlur("contactPhone")}
-                placeholder="+1234567890"
+                placeholder="+233..."
                 keyboardType="phone-pad"
                 error={
-                  formik.touched.contactPhone && formik.errors.contactPhone
+                  formik.touched.contactPhone &&
+                  (formik.errors.contactPhone as string)
                 }
                 style={{ marginBottom: spacing.md }}
               />
@@ -1098,16 +1267,21 @@ export default function AdForm({
                 value={formik.values.contactPhone2}
                 onChangeText={formik.handleChange("contactPhone2")}
                 onBlur={formik.handleBlur("contactPhone2")}
-                placeholder="+1234567890"
+                placeholder="+233..."
                 keyboardType="phone-pad"
                 error={
-                  formik.touched.contactPhone2 && formik.errors.contactPhone2
+                  formik.touched.contactPhone2 &&
+                  (formik.errors.contactPhone2 as string)
                 }
                 style={{ marginBottom: spacing.md }}
               />
 
               <InputField
-                label="Contact Email"
+                label={
+                  formConfig.contactOptional
+                    ? "Contact Email (Optional)"
+                    : "Contact Email *"
+                }
                 value={formik.values.contactEmail}
                 onChangeText={formik.handleChange("contactEmail")}
                 onBlur={formik.handleBlur("contactEmail")}
@@ -1115,7 +1289,8 @@ export default function AdForm({
                 keyboardType="email-address"
                 autoCapitalize="none"
                 error={
-                  formik.touched.contactEmail && formik.errors.contactEmail
+                  formik.touched.contactEmail &&
+                  (formik.errors.contactEmail as string)
                 }
               />
             </AppView>
@@ -1163,7 +1338,7 @@ export default function AdForm({
         onDone={() => {
           conditionSheetRef.current?.close();
         }}
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <SheetRadioOptionItem
             item={item}
             selected={formik.values.condition === item.value}
@@ -1183,7 +1358,7 @@ export default function AdForm({
         onDone={() => {
           currencySheetRef.current?.close();
         }}
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <SheetRadioOptionItem
             item={item}
             selected={formik.values.currency === item.value}

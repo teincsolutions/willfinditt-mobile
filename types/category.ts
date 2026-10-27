@@ -1,4 +1,5 @@
 import type { CategoryFieldType } from "./enums";
+import type { CategoryFormConfig } from "@/lib/categoryFormConfig";
 
 export type FeaturedDisplayStyle = "chips" | "buttons" | "cards";
 
@@ -23,6 +24,8 @@ export interface Category {
   featuredPriceDisplay?: FeaturedDisplayStyle;
   featuredPriceOrder?: number;
   featuredPriceBands?: FeaturedPriceBand[];
+  formConfig?: CategoryFormConfig | null;
+  effectiveFormConfig?: CategoryFormConfig | null;
   createdAt?: string;
   updatedAt?: string;
   parent?: Category;
@@ -53,6 +56,9 @@ export interface CategoryField {
   showInFeaturedFilters?: boolean;
   featuredDisplay?: FeaturedDisplayStyle;
   featuredOrder?: number;
+  parentFieldId?: string | null;
+  parentOptionValue?: string | null;
+  children?: CategoryField[];
   createdAt?: string;
   updatedAt?: string;
 }

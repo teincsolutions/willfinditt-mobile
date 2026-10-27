@@ -41,6 +41,8 @@ export interface Ad {
   contactPhone?: string;
   contactPhone2?: string | null;
   contactEmail?: string;
+  nickname?: string | null;
+  hideSellerInfo?: boolean;
   isNegotiable: boolean;
   expiresAt?: string;
   createdAt: string;
@@ -106,7 +108,7 @@ export interface AdComment {
 // Request Types
 export interface CreateAdRequest {
   title: string;
-  description: string;
+  description?: string;
   price?: number;
   currency?: string;
   condition?: AdCondition;
@@ -124,6 +126,7 @@ export interface CreateAdRequest {
   contactPhone?: string;
   contactPhone2?: string | null;
   contactEmail?: string;
+  nickname?: string | null;
   isNegotiable?: boolean;
   fieldValues?: {
     categoryFieldId: string;

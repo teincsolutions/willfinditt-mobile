@@ -17,6 +17,7 @@ export default function AdsLayout() {
           />
           <Stack.Screen
             name="categories/[parentId]"
+            getId={({ params }) => String((params as any)?.parentId ?? "")}
             options={{ presentation: "modal", title: "Categories" }}
           />
           <Stack.Screen

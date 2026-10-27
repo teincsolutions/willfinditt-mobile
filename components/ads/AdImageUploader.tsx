@@ -51,7 +51,9 @@ export default function AdImageUploader({
   );
 
   const { mutateAsync: uploadAdImages, progress } = useUploadAdImages();
-  const previousUploadedUrlsRef = useRef<string>("");
+  const previousUploadedUrlsRef = useRef<string>(
+    initialImages.filter(Boolean).slice().sort().join(",")
+  );
 
   const handleUploadImages = useCallback(
     async (imagesToUpload: ImageItem[]) => {
@@ -82,7 +84,7 @@ export default function AdImageUploader({
         if (response.urls && response.urls.length > 0) {
           // Update images with uploaded URLs
           setImages((prev) =>
-            prev.map((img, index) => {
+            prev.map((img) => {
               const uploadIndex = imagesToUpload.findIndex(
                 (pending) => pending.id === img.id
               );
@@ -139,19 +141,16 @@ export default function AdImageUploader({
     }
   }, [images, autoUpload, handleUploadImages]);
 
-  // Notify parent when all images are uploaded
+  // Notify parent when uploaded images change (including removal of last image)
   useEffect(() => {
     const uploadedUrls = images
       .filter((img) => img.uploadedUrl)
       .map((img) => img.uploadedUrl!)
       .filter(Boolean);
 
-    // Create a stable string representation of uploaded URLs
-    const uploadedUrlsString = uploadedUrls.sort().join(",");
+    const uploadedUrlsString = uploadedUrls.slice().sort().join(",");
 
-    // Only call onImagesUploaded if the URLs have actually changed
     if (
-      uploadedUrls.length > 0 &&
       onImagesUploaded &&
       uploadedUrlsString !== previousUploadedUrlsRef.current
     ) {
@@ -171,7 +170,7 @@ export default function AdImageUploader({
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
-      allowsMultipleSelection: true,
+      allowsMultipleSelection: maxImages > 1,
       quality: 0.8,
       selectionLimit: remainingSlots,
     });
@@ -378,7 +377,8 @@ export default function AdImageUploader({
           marginTop: spacing.sm,
         }}
       >
-        {images.length}/{maxImages} images. Max {maxImages} images allowed
+        {images.length}/{maxImages} image{maxImages > 1 ? "s" : ""}. Max{" "}
+        {maxImages} image{maxImages > 1 ? "s" : ""} allowed
       </AppText>
 
       {/* Fullscreen Modal */}

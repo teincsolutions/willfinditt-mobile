@@ -17,12 +17,14 @@ import { useAd, useAdActions, useInfiniteAds } from "@/hooks/useAds";
 import { useAuth } from "@/hooks/useAuth";
 import { useReportAd } from "@/hooks/useModeration";
 import { useTheme } from "@/hooks/useTheme";
+import { resolveEffectiveFormConfig } from "@/lib/categoryFormConfig";
+import { CategoryFieldType } from "@/types";
 import { Entypo, Feather, MaterialIcons } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
 import { router, useLocalSearchParams } from "expo-router";
 import { Eye } from "iconsax-react-nativejs";
 import { formatPostedDate } from "@/lib/formatDate";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import { Alert, Animated, ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { logAppViewContent } from "@/services/marketingAnalytics";
@@ -35,6 +37,24 @@ export default function AdDetailsScreen() {
   const { data: ad, isLoading } = useAd(adId, !!adId);
   const { user: currentUser, isAuthenticated } = useAuth();
 
+  const formConfig = useMemo(
+    () => resolveEffectiveFormConfig(ad?.category),
+    [ad?.category]
+  );
+
+  const isSellerHidden = Boolean(
+    ad?.hideSellerInfo || formConfig.hideSellerInfo
+  );
+
+  const carouselImages = useMemo(() => {
+    if (ad?.images && ad.images.length > 0) return ad.images;
+    return (ad?.fieldValues || [])
+      .filter(
+        (fv) => fv.categoryField?.type === CategoryFieldType.IMAGE && fv.value
+      )
+      .map((fv) => fv.value);
+  }, [ad?.images, ad?.fieldValues]);
+
   // Attribution: ad viewed (fires once per ad).
   const trackedViewRef = useRef<string | null>(null);
   useEffect(() => {
@@ -43,11 +63,14 @@ export default function AdDetailsScreen() {
       logAppViewContent({ contentId: ad.id, contentType: "product" });
     }
   }, [ad?.id]);
+
   const { data: ads } = useInfiniteAds({
     limit: 10,
-    userId: ad?.userId,
+    userId: isSellerHidden ? undefined : ad?.userId,
   });
-  const relatedAds = ads?.pages.flatMap((page) => page.data) || [];
+  const relatedAds = isSellerHidden
+    ? []
+    : ads?.pages.flatMap((page) => page.data) || [];
   const reviewSheetRef = useRef<BottomSheet>(null);
   const reportSheetRef = useRef<BottomSheet>(null);
   const { mutateAsync: reportAd, isPending: isReporting } = useReportAd();
@@ -63,7 +86,6 @@ export default function AdDetailsScreen() {
   // Check if current user is the owner of this ad
   const isOwner = currentUser?.id === ad?.userId;
 
-  // ... existing animation code ...
   const lastScrollY = useRef(0);
   const headerOpacity = useRef(new Animated.Value(1)).current;
 
@@ -72,17 +94,14 @@ export default function AdDetailsScreen() {
     const currentScrollY = event.nativeEvent.contentOffset.y;
     const diff = currentScrollY - lastScrollY.current;
 
-    // Detect scroll direction with minimal threshold
     if (Math.abs(diff) > 1) {
       if (diff > 0 && currentScrollY > 50) {
-        // Scrolling down - hide header
         Animated.timing(headerOpacity, {
           toValue: 0,
           duration: 200,
           useNativeDriver: true,
         }).start();
       } else if (diff < 0) {
-        // Scrolling up - show header
         Animated.timing(headerOpacity, {
           toValue: 1,
           duration: 200,
@@ -141,6 +160,12 @@ export default function AdDetailsScreen() {
     reportSheetRef.current?.expand();
   };
 
+  const strippedDescription = (ad?.description || "")
+    .replace(/<[^>]*>/g, "")
+    .trim();
+  const showDescription =
+    Boolean(strippedDescription) && !formConfig.hideDescription;
+
   const renderMainSection = () => {
     return (
       <>
@@ -167,21 +192,25 @@ export default function AdDetailsScreen() {
                 ) : null}
               </AppView>
             }
-            images={ad?.images}
+            images={carouselImages}
             imageMeta={ad?.imageMeta}
             showPagination={false}
           />
           <AdInfoBlock ad={ad} />
 
-          <SellerRating
-            style={{ marginHorizontal: spacing.md }}
-            rating={ad?.user?.sellerProfile?.rating || 0}
-            totalReviews={ad?.user?.sellerProfile?.totalReviews || 0}
-            onReviewPress={handleReviewPress}
-          />
+          {!isSellerHidden && (
+            <SellerRating
+              style={{ marginHorizontal: spacing.md }}
+              rating={ad?.user?.sellerProfile?.rating || 0}
+              totalReviews={ad?.user?.sellerProfile?.totalReviews || 0}
+              onReviewPress={handleReviewPress}
+            />
+          )}
 
           <ProductAttributesSection ad={ad} />
-          <DescriptionHTML html={ad?.description || ""} />
+          {showDescription && (
+            <DescriptionHTML html={ad?.description || ""} />
+          )}
         </AppView>
         {/* Seller Profile Section */}
         <AppView
@@ -190,13 +219,13 @@ export default function AdDetailsScreen() {
           }}
         >
           <AdSellerProfile
-            handleProfilePress={handleProfilePress}
+            handleProfilePress={isSellerHidden ? undefined : handleProfilePress}
             handleCall={handleCall}
             handleMessage={handleMessage}
             handleShare={handleShare}
             ad={ad}
           />
-          <MoreFromSellerCarousel ads={relatedAds} />
+          {!isSellerHidden && <MoreFromSellerCarousel ads={relatedAds} />}
         </AppView>
       </>
     );
@@ -307,7 +336,7 @@ export default function AdDetailsScreen() {
         onCall={handleCall}
       />
 
-      {ad?.user && (
+      {ad?.user && !isSellerHidden && (
         <WriteReviewSheet
           ref={reviewSheetRef}
           seller={ad.user}
