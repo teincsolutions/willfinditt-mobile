@@ -68,7 +68,7 @@ export default function CategoryList({
         )}
       </AppView>
     );
-  }, [query, selected, spacing, colors, icons]);
+  }, [query, selected, selectedCategory, onSelect, spacing, colors, icons]);
 
   const emptyState = React.useMemo(() => {
     return loading ? (

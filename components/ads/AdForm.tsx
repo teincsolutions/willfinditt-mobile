@@ -12,6 +12,7 @@ import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { useAuth } from "@/hooks/useAuth";
 import { useCategory } from "@/hooks/useCategories";
 import { useCategoryFields } from "@/hooks/useCategoryFields";
+import { useCategoryPicker } from "@/hooks/useCategoryPicker";
 import { useCategorySelection } from "@/hooks/useCategorySelection";
 import { useCityById } from "@/hooks/useLocations";
 import { useLocationSelection } from "@/hooks/useLocationSelection";
@@ -207,7 +208,12 @@ export default function AdForm({
   const businessProfilePhone = user?.sellerProfile ? user?.phone : undefined;
   const defaultContactPhone =
     businessProfilePhone || initialData?.contactPhone || user?.phone || "";
-  const { selectedCategoryId, setSelectedCategoryId } = useCategorySelection();
+  const {
+    selectedCategoryId,
+    setSelectedCategoryId,
+    selectedParentCategoryId,
+  } = useCategorySelection();
+  const { openCategoryPicker } = useCategoryPicker();
   const { selectedCityId, setSelectedCityId } = useLocationSelection();
 
   // Draft restore (create flow only): draft values seed a fresh form.
@@ -837,11 +843,12 @@ export default function AdForm({
                 label="Category *"
                 placeholder="Select a category"
                 value={selectedCategory ? selectedCategory.name : ""}
-                onPress={() => {
-                  router.push({
-                    pathname: "/ads/categories",
-                  });
-                }}
+                onPress={() =>
+                  openCategoryPicker(
+                    selectedCategoryId,
+                    selectedParentCategoryId
+                  )
+                }
                 inputStyle={{
                   backgroundColor: colors.selectBg,
                   paddingRight: spacing.sm,
@@ -849,9 +856,10 @@ export default function AdForm({
                 rightIcon={
                   <IconButton
                     onPress={() =>
-                      router.push({
-                        pathname: "/ads/categories",
-                      })
+                      openCategoryPicker(
+                        selectedCategoryId,
+                        selectedParentCategoryId
+                      )
                     }
                     style={{
                       backgroundColor: colors.iconLightGray,
