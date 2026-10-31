@@ -95,6 +95,24 @@ export default function ResultsScreen() {
           page: 1,
         });
         setSearchQuery(params.query);
+      } else if (params.categoryId && !params.query) {
+        // Browsing into a category starts a clean search in that category.
+        // Filters are stored on the device and the category screen sets the
+        // category before navigating here, so an earlier query, price band or
+        // featured field from another category would otherwise narrow (often
+        // empty) these results. The chosen location is kept.
+        setFilters({
+          query: undefined,
+          categoryIds: [params.categoryId],
+          categoryFields: undefined,
+          conditions: undefined,
+          priceMin: undefined,
+          priceMax: undefined,
+          sortBy: "createdAt",
+          sortOrder: "desc",
+          page: 1,
+        });
+        setSearchQuery("");
       } else {
         // Normal navigation - sync URL params with filters
         if (params.query && params.query !== filters?.query) {
