@@ -153,8 +153,9 @@ export const useSearchFilters = () => {
     (currentFilters.categoryIds?.length || 0) +
     (currentFilters.cityIds?.length || 0) +
     (currentFilters.conditions?.length || 0) +
-    (currentFilters.priceMin !== undefined ||
-    currentFilters.priceMax !== undefined
+    // A stored minimum of 0 (older app versions saved one by default) is no
+    // limit, so it does not count.
+    (currentFilters.priceMin || currentFilters.priceMax !== undefined
       ? 1
       : 0) +
     (currentFilters.categoryFields?.length || 0);

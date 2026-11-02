@@ -119,29 +119,32 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen name="ads" />
+              {/* These pickers draw their own <Header>. Hide the native one
+                  here too: opened from the Filters modal on iOS, the
+                  in-screen override did not apply and both headers showed. */}
               <Stack.Screen
                 name="locations/regions"
                 options={{
-                  headerShown: true,
+                  headerShown: false,
                   title: "Regions",
                 }}
               />
               <Stack.Screen
                 name="locations/cities/[regionId]"
-                options={{ headerShown: true }}
+                options={{ headerShown: false }}
               />
               <Stack.Screen
                 name="categories/index"
                 options={{
                   title: "Categories",
-                  headerShown: true,
+                  headerShown: false,
                 }}
               />
               <Stack.Screen
                 name="categories/[parentId]"
                 options={{
                   title: "Categories",
-                  headerShown: true,
+                  headerShown: false,
                 }}
               />
               <Stack.Screen
