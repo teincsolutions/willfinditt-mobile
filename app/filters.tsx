@@ -78,8 +78,13 @@ export default function FiltersScreen() {
     filters?.conditions || []
   );
   // Local state for price range
-  const [priceRange, setPriceRangeLocal] = useState({
-    low: filters?.priceMin || 0,
+  // Empty means "no limit". A default of 0 showed as a value and counted as
+  // an active filter.
+  const [priceRange, setPriceRangeLocal] = useState<{
+    low?: number;
+    high?: number;
+  }>({
+    low: filters?.priceMin || undefined,
     high: filters?.priceMax || undefined,
   });
   const [rangeLimits, setRangeLimits] = useState({ min: 0, max: 100000 });
@@ -191,7 +196,7 @@ export default function FiltersScreen() {
   const handleResetFilters = () => {
     clearFilterOptions();
     setSelectedCondition([]);
-    setPriceRangeLocal({ low: 0, high: 1000000 });
+    setPriceRangeLocal({ low: undefined, high: undefined });
     setSelectedSort("createdAt-desc");
     setDynamicFieldValues({});
   };
@@ -535,16 +540,20 @@ export default function FiltersScreen() {
             label="Price Range"
             max={rangeLimits.max}
             min={rangeLimits.min}
-            minValue={priceRange.low.toString()}
+            minValue={priceRange.low?.toString()}
             maxValue={priceRange?.high?.toString()}
             onMinChange={(value) => {
               setPriceRangeLocal((prev) => ({
                 ...prev,
-                low: Number(value) || 0,
+                low: Number(value) || undefined,
               }));
             }}
             onMaxBlur={() => {
-              if (priceRange.high && priceRange?.high < priceRange.low) {
+              if (
+                priceRange.high &&
+                priceRange.low !== undefined &&
+                priceRange.high < priceRange.low
+              ) {
                 setPriceRangeLocal((prev) => ({
                   ...prev,
                   high: prev.low,
