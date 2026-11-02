@@ -11,7 +11,7 @@ import TextAreaField from "@/components/ui/TextAreaField";
 import ToggleSwitch from "@/components/ui/ToggleSwitch";
 import { useAuth } from "@/hooks/useAuth";
 import { useCategory } from "@/hooks/useCategories";
-import { useCategoryFields } from "@/hooks/useCategoryFields";
+import { useCategoryFieldTree } from "@/hooks/useCategoryFields";
 import { useCategoryPicker } from "@/hooks/useCategoryPicker";
 import { useCategorySelection } from "@/hooks/useCategorySelection";
 import { useCityById } from "@/hooks/useLocations";
@@ -27,7 +27,13 @@ import { Feather } from "@expo/vector-icons";
 import BottomSheet from "@gorhom/bottom-sheet";
 import { router } from "expo-router";
 import { setNestedObjectValues, useFormik } from "formik";
-import React, { useEffect, useRef, useState } from "react";
+import {
+  flattenFieldTree,
+  getActiveChildren,
+  getVisibleFieldIds,
+  isOptionSelected,
+} from "@/lib/categoryFields";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Keyboard,
@@ -188,6 +194,27 @@ const buildValidationSchema = (
             .optional();
         }
       }
+
+      // A sub-field is only validated while its parent option is selected.
+      if (field.parentFieldId && schemaFields[fieldKey]) {
+        const visibleSchema = schemaFields[fieldKey];
+        const parentKey = `field_${field.parentFieldId}`;
+        const parentOption = field.parentOptionValue ?? "";
+        schemaFields[fieldKey] = Yup.mixed().test({
+          name: "visible-sub-field",
+          test: async function (value) {
+            if (!isOptionSelected(this.parent[parentKey], parentOption)) {
+              return true;
+            }
+            try {
+              await visibleSchema.validate(value);
+              return true;
+            } catch (error: any) {
+              return this.createError({ message: error.message });
+            }
+          },
+        });
+      }
     });
   }
 
@@ -258,12 +285,18 @@ export default function AdForm({
 
   // Fetch category fields for dynamic form rendering
   // refetch is used to force fresh data on mount to prevent 400 errors from stale cache
+  // The tree includes conditional sub-fields; `categoryFields` is every field
+  // (each parent followed by its sub-fields) for values and validation.
   const {
-    data: categoryFields,
+    data: categoryFieldTree,
     isLoading: loadingFields,
     isFetching: fetchingFields,
     refetch: refetchCategoryFields,
-  } = useCategoryFields(selectedCategoryId || initialData?.categoryId || "");
+  } = useCategoryFieldTree(selectedCategoryId || initialData?.categoryId || "");
+  const categoryFields = useMemo(
+    () => (categoryFieldTree ? flattenFieldTree(categoryFieldTree) : undefined),
+    [categoryFieldTree],
+  );
 
   // Force refresh category fields when component mounts or category changes
   // This ensures we always have the latest field definitions from the server
@@ -342,10 +375,16 @@ export default function AdForm({
     enableReinitialize:
       hydrationKey !== "" && hydrationKey !== hydratedKeyRef.current,
     onSubmit: (values) => {
-      // Build fieldValues from dynamic fields
+      // Build fieldValues from the dynamic fields that are shown (sub-fields
+      // only while their parent option is selected)
+      const visibleFieldIds = getVisibleFieldIds(
+        categoryFieldTree || [],
+        (fieldId) => values[`field_${fieldId}` as keyof typeof values],
+      );
       const fieldValues =
         categoryFields
-          ?.map((field) => ({
+          ?.filter((field) => visibleFieldIds.has(field.id))
+          .map((field) => ({
             categoryFieldId: field.id,
             value:
               (values[`field_${field.id}` as keyof typeof values] as string) ||
@@ -428,7 +467,8 @@ export default function AdForm({
         const existing = initialData?.fieldValues?.find(
           (fv) => fv.categoryFieldId === field.id,
         );
-        nextValues[key] = existing?.value || "";
+        // Restored drafts keep their dynamic values under the same key.
+        nextValues[key] = existing?.value || draftStr(dv[key]) || "";
         changed = true;
       }
     }
@@ -510,6 +550,43 @@ export default function AdForm({
 
   const handleFieldValueChange = (fieldId: string, value: string) => {
     formik.setFieldValue(`field_${fieldId}`, value);
+    // A sub-field hidden by this change loses its value (as do its own
+    // sub-fields), so it starts empty if shown again.
+    const field = categoryFields?.find((f) => f.id === fieldId);
+    if (!field?.children?.length) return;
+    const active = getActiveChildren(field, value);
+    field.children
+      .filter((child) => !active.includes(child))
+      .forEach((child) =>
+        flattenFieldTree([child]).forEach((hidden) =>
+          formik.setFieldValue(`field_${hidden.id}`, "", false),
+        ),
+      );
+  };
+
+  // A field followed by the sub-fields its selected option shows, indented.
+  const renderFieldWithSubFields = (field: CategoryField): React.ReactNode => {
+    const subFields = getActiveChildren(
+      field,
+      (formik.values as any)[`field_${field.id}`],
+    );
+    return (
+      <React.Fragment key={field.id}>
+        {renderDynamicField(field)}
+        {subFields.length > 0 && (
+          <AppView
+            style={{
+              marginLeft: spacing.xs,
+              paddingLeft: spacing.md,
+              borderLeftWidth: 2,
+              borderLeftColor: colors.primary,
+            }}
+          >
+            {subFields.map(renderFieldWithSubFields)}
+          </AppView>
+        )}
+      </React.Fragment>
+    );
   };
 
   const renderDynamicField = (field: CategoryField) => {
@@ -972,7 +1049,7 @@ export default function AdForm({
                 </AppView>
               ) : categoryFields.length > 0 ? (
                 <AppView style={{ marginBottom: spacing.lg }}>
-                  {categoryFields.map((field) => renderDynamicField(field))}
+                  {categoryFieldTree?.map(renderFieldWithSubFields)}
                 </AppView>
               ) : null
             ) : null}

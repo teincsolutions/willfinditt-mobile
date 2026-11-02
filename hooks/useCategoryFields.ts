@@ -16,3 +16,18 @@ export const useCategoryFields = (categoryId: string) => {
     enabled: !!categoryId,
   });
 };
+
+// Same as useCategoryFields, but as a tree that includes conditional
+// sub-fields (nested under their parent field in `children`)
+export const useCategoryFieldTree = (categoryId: string) => {
+  return useQuery({
+    queryKey: ["categoryFieldTree", categoryId],
+    queryFn: () => categoryFieldService.getTreeByCategoryId(categoryId),
+    staleTime: 0,
+    gcTime: 5 * 60 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    enabled: !!categoryId,
+  });
+};
