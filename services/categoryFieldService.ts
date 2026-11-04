@@ -23,4 +23,13 @@ export const categoryFieldService = {
     );
     return response.data;
   },
+
+  // Get fields by category ID as a tree (v2): conditional sub-fields are
+  // nested under their parent field in `children`
+  getTreeByCategoryId: async (categoryId: string): Promise<CategoryField[]> => {
+    const response = await api.get<CategoryField[]>(
+      `/api/v2/category-fields/category/${categoryId}`,
+    );
+    return response.data;
+  },
 };

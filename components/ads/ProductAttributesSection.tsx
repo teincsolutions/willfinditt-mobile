@@ -7,11 +7,34 @@ import AppView from "../ui/AppView";
 import { Pill } from "../ui/Pill";
 import { SignleAttributeCard } from "./SingleAttributeCard";
 
+// Each conditional sub-field's value goes right after its parent field's.
+function orderWithSubFields(fieldValues: AdFieldValue[]): AdFieldValue[] {
+  const ids = new Set(fieldValues.map((fv) => fv.categoryFieldId));
+  const childrenOf = new Map<string, AdFieldValue[]>();
+  const roots: AdFieldValue[] = [];
+  for (const fv of fieldValues) {
+    const parentId = fv.categoryField?.parentFieldId;
+    if (parentId && ids.has(parentId)) {
+      childrenOf.set(parentId, [...(childrenOf.get(parentId) || []), fv]);
+    } else {
+      roots.push(fv);
+    }
+  }
+  const ordered: AdFieldValue[] = [];
+  const add = (fv: AdFieldValue) => {
+    if (ordered.includes(fv)) return;
+    ordered.push(fv);
+    (childrenOf.get(fv.categoryFieldId) || []).forEach(add);
+  };
+  roots.forEach(add);
+  return ordered;
+}
+
 function mapAttributes(fieldValues: AdFieldValue[]) {
   const singles: { label: string; value: string }[] = [];
   const lists: { label: string; values: string[] }[] = [];
 
-  for (const fv of fieldValues || []) {
+  for (const fv of orderWithSubFields(fieldValues || [])) {
     const field = fv.categoryField;
     if (!field) continue;
 
