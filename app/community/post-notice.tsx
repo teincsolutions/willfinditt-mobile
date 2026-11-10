@@ -1,0 +1,269 @@
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner-native";
+import AdImageUploader from "@/components/ads/AdImageUploader";
+import { SectionGate } from "@/components/community/SectionGate";
+import { CityPickerField } from "@/components/community/CityPickerField";
+import { DateField } from "@/components/community/DateField";
+import {
+  ChoiceChips,
+  combineDateTime,
+  FieldLabel,
+  FormField,
+  SubmitButton,
+} from "@/components/community/FormField";
+import { promptLogin } from "@/components/community/ContactButtons";
+import { useAuth } from "@/hooks/useAuth";
+import { useTheme } from "@/hooks/useTheme";
+import { apiErrorMessage, noticesService } from "@/services/communityService";
+import type {
+  CityRef,
+  EventPost,
+  EventProfile,
+  EventType,
+  ImageRole,
+  Visibility,
+} from "@/types/community";
+
+function ProfileForm({
+  profile,
+  onSaved,
+}: {
+  profile: EventProfile | null;
+  onSaved: () => void;
+}) {
+  const { colors } = useTheme();
+  const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
+  const [phone1, setPhone1] = useState(profile?.phone1 ?? "");
+  const [phone2, setPhone2] = useState(profile?.phone2 ?? "");
+  const [about, setAbout] = useState(profile?.about ?? "");
+  const [city, setCity] = useState<CityRef | null>(profile?.city ?? null);
+  const [photo, setPhoto] = useState<string[]>(profile?.photoUrl ? [profile.photoUrl] : []);
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await noticesService.saveProfile({
+        displayName: displayName.trim(),
+        phone1: phone1.trim() || undefined,
+        phone2: phone2.trim() || undefined,
+        about: about.trim() || undefined,
+        cityId: city?.id,
+        photoUrl: photo[0],
+      });
+      toast.success("Profile saved");
+      onSaved();
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not save the profile"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View>
+      <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>
+        {profile ? "Edit your notices profile" : "First, who is posting?"}
+      </Text>
+      <Text style={{ color: colors.textGray, marginVertical: 8 }}>
+        This name appears on your notices, e.g. &quot;The Mensah Family&quot;. Your
+        account details stay private.
+      </Text>
+      <FormField label="Family or organiser name" value={displayName} onChangeText={setDisplayName} maxLength={80} />
+      <FormField label="Contact phone (optional)" hint="Shown on your notices" value={phone1} onChangeText={setPhone1} keyboardType="phone-pad" />
+      <FormField label="Second phone (optional)" value={phone2} onChangeText={setPhone2} keyboardType="phone-pad" />
+      <CityPickerField value={city} onChange={setCity} />
+      <FormField label="About (optional)" value={about} onChangeText={setAbout} multiline maxLength={1000} />
+      <FieldLabel>Photo (optional)</FieldLabel>
+      <AdImageUploader maxImages={1} initialImages={photo} onImagesUploaded={setPhoto} />
+      <SubmitButton label="Continue" busy={busy} onPress={save} />
+    </View>
+  );
+}
+
+const TYPE_OPTIONS: { value: EventType; label: string }[] = [
+  { value: "FUNERAL", label: "Funeral" },
+  { value: "MEMORIAL", label: "Memorial" },
+  { value: "OBITUARY", label: "Obituary" },
+  { value: "OTHER", label: "Other" },
+];
+
+function NoticeForm({ existing }: { existing: EventPost | null }) {
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const config = useQuery({
+    queryKey: ["community", "notices", "form-config"],
+    queryFn: noticesService.formConfig,
+    staleTime: 5 * 60_000,
+  });
+  const pick = (role: ImageRole) =>
+    existing?.images.filter((i) => i.role === role).map((i) => i.url) ?? [];
+  const existingAt = existing?.eventAt ? new Date(existing.eventAt) : null;
+
+  const [eventType, setEventType] = useState<EventType>(existing?.eventType ?? "FUNERAL");
+  const [title, setTitle] = useState(existing?.title ?? "");
+  const [body, setBody] = useState(existing?.body ?? "");
+  const [date, setDate] = useState<Date | null>(existingAt);
+  const [time, setTime] = useState(
+    existingAt
+      ? `${String(existingAt.getHours()).padStart(2, "0")}:${String(existingAt.getMinutes()).padStart(2, "0")}`
+      : ""
+  );
+  const [venue, setVenue] = useState(existing?.venue ?? "");
+  const [city, setCity] = useState<CityRef | null>(existing?.city ?? null);
+  const [visibility, setVisibility] = useState<Visibility>(
+    existing?.visibility ?? config.data?.visibility.default ?? "PUBLIC"
+  );
+  const [deceased, setDeceased] = useState<string[]>(pick("DECEASED_PHOTO"));
+  const [poster, setPoster] = useState<string[]>(pick("POSTER"));
+  const [gallery, setGallery] = useState<string[]>(pick("GALLERY"));
+  const [busy, setBusy] = useState(false);
+
+  const roles =
+    config.data?.eventTypes.find((t) => t.value === eventType)?.imageRoles ??
+    (eventType === "OTHER" ? ["POSTER", "GALLERY"] : ["DECEASED_PHOTO", "POSTER", "GALLERY"]);
+  const allowsDeceased = roles.includes("DECEASED_PHOTO");
+
+  const save = async () => {
+    setBusy(true);
+    const input = {
+      eventType,
+      title: title.trim(),
+      body: body.trim(),
+      eventAt: combineDateTime(date, time),
+      venue: venue.trim() || undefined,
+      cityId: city?.id,
+      visibility,
+      images: [
+        ...(allowsDeceased ? deceased : []).map((url) => ({ role: "DECEASED_PHOTO" as const, url })),
+        ...poster.map((url) => ({ role: "POSTER" as const, url })),
+        ...gallery.map((url) => ({ role: "GALLERY" as const, url })),
+      ],
+    };
+    try {
+      const saved = existing
+        ? await noticesService.update(existing.id, input)
+        : await noticesService.create(input);
+      queryClient.invalidateQueries({ queryKey: ["community"] });
+      toast.success(existing ? "Notice updated" : "Notice posted");
+      router.replace({ pathname: "/community/notices/[id]", params: { id: saved.id } });
+    } catch (error) {
+      toast.error(apiErrorMessage(error, "Could not save the notice"));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View>
+      <FieldLabel>Type of notice</FieldLabel>
+      <ChoiceChips options={TYPE_OPTIONS} value={eventType} onChange={setEventType} />
+      <FormField label="Title" hint="e.g. Funeral of the late Kofi Mensah" value={title} onChangeText={setTitle} maxLength={120} />
+      <FormField label="Notice" hint="Programme, family details, anything people should know" value={body} onChangeText={setBody} multiline maxLength={5000} />
+      <DateField label="Date (optional)" value={date} onChange={setDate} />
+      {date && (
+        <FormField label="Time (optional)" hint="24-hour, e.g. 09:30" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" maxLength={5} />
+      )}
+      <FormField label="Venue (optional)" value={venue} onChangeText={setVenue} maxLength={200} />
+      <CityPickerField value={city} onChange={setCity} />
+
+      {allowsDeceased && (
+        <>
+          <FieldLabel>Photo of the deceased (optional)</FieldLabel>
+          <AdImageUploader maxImages={1} initialImages={deceased} onImagesUploaded={setDeceased} />
+        </>
+      )}
+      <FieldLabel>Funeral poster / obituary image (optional)</FieldLabel>
+      <AdImageUploader maxImages={1} initialImages={poster} onImagesUploaded={setPoster} />
+      <FieldLabel>More photos (optional, up to 8)</FieldLabel>
+      <AdImageUploader maxImages={8} initialImages={gallery} onImagesUploaded={setGallery} />
+
+      <FieldLabel>Who can see it</FieldLabel>
+      <ChoiceChips
+        options={[
+          { value: "PUBLIC" as Visibility, label: "Everyone" },
+          { value: "UNLISTED" as Visibility, label: "Only people with the link" },
+        ]}
+        value={visibility}
+        onChange={setVisibility}
+      />
+      <Text style={{ color: colors.textGray, fontSize: 12, marginBottom: 8 }}>
+        Link-only notices are not listed and need a logged-in account to open.
+      </Text>
+      <SubmitButton label={existing ? "Save changes" : "Post notice"} busy={busy} onPress={save} />
+    </View>
+  );
+}
+
+function Flow({ readOnly }: { readOnly: boolean }) {
+  const { colors } = useTheme();
+  const { edit, profile: editProfile } = useLocalSearchParams<{ edit?: string; profile?: string }>();
+  const { isAuthenticated } = useAuth();
+  const [profileDone, setProfileDone] = useState(false);
+  const profile = useQuery({
+    queryKey: ["community", "my-notice-profile"],
+    queryFn: noticesService.myProfile,
+    enabled: isAuthenticated,
+  });
+  const mine = useQuery({
+    queryKey: ["community", "my-notices"],
+    queryFn: noticesService.mine,
+    enabled: isAuthenticated && Boolean(edit),
+  });
+
+  if (readOnly) return <Text style={{ color: colors.text }}>Posting is paused at the moment.</Text>;
+  if (!isAuthenticated) {
+    return (
+      <Text style={{ color: colors.primary, fontWeight: "700" }} onPress={promptLogin}>
+        Log in to post a notice
+      </Text>
+    );
+  }
+  if (profile.isLoading || (edit && mine.isLoading)) {
+    return <ActivityIndicator color={colors.primary} />;
+  }
+  if (profile.data?.status === "SUSPENDED") {
+    return <Text style={{ color: colors.text }}>Your notices profile is suspended.</Text>;
+  }
+  if (!profile.data || (editProfile === "1" && !profileDone)) {
+    return (
+      <ProfileForm
+        profile={profile.data ?? null}
+        onSaved={() => {
+          setProfileDone(true);
+          profile.refetch();
+          if (editProfile === "1") router.back();
+        }}
+      />
+    );
+  }
+  const existing = edit ? (mine.data?.items.find((p) => p.id === edit) ?? null) : null;
+  if (edit && !existing) return <Text style={{ color: colors.text }}>Notice not found.</Text>;
+  return <NoticeForm key={existing?.id ?? "new"} existing={existing} />;
+}
+
+export default function PostNoticeScreen() {
+  return (
+    <SectionGate section="event_notices">
+      {({ readOnly }) => (
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
+            <Flow readOnly={readOnly} />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      )}
+    </SectionGate>
+  );
+}

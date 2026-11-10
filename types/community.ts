@@ -1,0 +1,114 @@
+// Community sections. Mirrors willfind8-api modules feature-flags,
+// event-notices and lost-found (plan v3, Phase 1).
+
+export type SectionKey = "event_notices" | "lost_found" | "dating";
+export type SectionState = "ON" | "READ_ONLY" | "SHUTDOWN" | "OFF";
+
+export interface SectionFlag {
+  key: SectionKey;
+  state: SectionState;
+  bannerMessage: string | null;
+}
+
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface CityRef {
+  id: string;
+  name: string;
+}
+
+export type EventType = "FUNERAL" | "MEMORIAL" | "OBITUARY" | "OTHER";
+export type ImageRole = "DECEASED_PHOTO" | "POSTER" | "GALLERY";
+export type Visibility = "PUBLIC" | "UNLISTED";
+
+export interface EventPost {
+  id: string;
+  eventType: EventType;
+  title: string;
+  body: string;
+  eventAt: string | null;
+  venue: string | null;
+  city: CityRef | null;
+  visibility: Visibility;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  images: { role: ImageRole; url: string; sortOrder: number }[];
+  profile: { id: string; displayName: string; photoUrl: string | null };
+  status?: "ACTIVE" | "SUSPENDED" | "REJECTED";
+}
+
+export interface EventProfile {
+  id: string;
+  displayName: string;
+  photoUrl: string | null;
+  about: string | null;
+  phone1: string | null;
+  phone2: string | null;
+  city: CityRef | null;
+  createdAt: string;
+  status?: "ACTIVE" | "SUSPENDED";
+}
+
+export interface EventFormConfig {
+  eventTypes: { value: EventType; label: string; imageRoles: ImageRole[] }[];
+  visibility: {
+    default: Visibility;
+    options: { value: Visibility; label: string }[];
+  };
+}
+
+export interface EventPostInput {
+  eventType: EventType;
+  title: string;
+  body: string;
+  eventAt?: string;
+  venue?: string;
+  cityId?: string;
+  visibility?: Visibility;
+  images?: { role: ImageRole; url: string }[];
+}
+
+export interface EventProfileInput {
+  displayName: string;
+  photoUrl?: string;
+  about?: string;
+  phone1?: string;
+  phone2?: string;
+  cityId?: string;
+}
+
+export type LostFoundKind = "LOST" | "FOUND";
+
+export interface LostFoundPost {
+  id: string;
+  kind: LostFoundKind;
+  title: string;
+  body: string;
+  place: string | null;
+  happenedAt: string | null;
+  posterName: string | null;
+  status: "ACTIVE" | "RESOLVED" | "SUSPENDED" | "REJECTED";
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  images: { url: string; sortOrder: number }[];
+  hasPhone: boolean;
+  city: CityRef | null;
+  phone?: string | null;
+}
+
+export interface LostFoundInput {
+  kind: LostFoundKind;
+  title: string;
+  body: string;
+  place?: string;
+  happenedAt?: string;
+  cityId?: string;
+  phone?: string;
+  posterName?: string;
+  images?: string[];
+}

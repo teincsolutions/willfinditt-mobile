@@ -8,6 +8,7 @@ import React from "react";
 
 import { useAuth } from "@/hooks/useAuth";
 import { useChatStats } from "@/hooks/useChats";
+import { isOpen, useSections } from "@/hooks/useCommunity";
 import { useNotificationCount } from "@/hooks/useOneNightNotifications";
 import { useMySeller } from "@/hooks/useSeller";
 import { mmkvStorage } from "@/utils/mmkvStorage";
@@ -30,6 +31,16 @@ export default function CustomDrawerContent(
     user?.id,
     deviceToken,
   );
+  // Community sections: links appear only while a section is open, and
+  // "Sell" asks for the post type only while one is open for posting.
+  const { data: sections } = useSections();
+  const sectionState = (key: string) =>
+    sections?.find((s) => s.key === key)?.state;
+  const noticesOpen = isOpen(sectionState("event_notices"));
+  const lostFoundOpen = isOpen(sectionState("lost_found"));
+  const anyPostingOpen =
+    sectionState("event_notices") === "ON" ||
+    sectionState("lost_found") === "ON";
 
   const handleLogout = async () => {
     Alert.alert("Logout", "Are you sure you want to logout?", [
@@ -103,7 +114,7 @@ export default function CustomDrawerContent(
             handleLogin();
             return;
           }
-          router.push({ pathname: "/ads/create" });
+          router.push(anyPostingOpen ? "/community/post" : "/ads/create");
         }}
         icon={({ active }) => (
           <MaterialCommunityIcons
@@ -113,6 +124,48 @@ export default function CustomDrawerContent(
           />
         )}
       />
+
+      {noticesOpen && (
+        <DrawerMenuItem
+          label="Events & Notices"
+          onPress={() => router.push("/community/notices")}
+          icon={() => (
+            <MaterialCommunityIcons
+              name="calendar-heart"
+              size={icons.md}
+              color={colors.iconGray}
+            />
+          )}
+        />
+      )}
+
+      {lostFoundOpen && (
+        <DrawerMenuItem
+          label="Lost & Found"
+          onPress={() => router.push("/community/lost-found")}
+          icon={() => (
+            <MaterialCommunityIcons
+              name="map-search-outline"
+              size={icons.md}
+              color={colors.iconGray}
+            />
+          )}
+        />
+      )}
+
+      {(noticesOpen || lostFoundOpen) && isAuthenticated && (
+        <DrawerMenuItem
+          label="My community posts"
+          onPress={() => router.push("/community/mine")}
+          icon={() => (
+            <MaterialCommunityIcons
+              name="account-group-outline"
+              size={icons.md}
+              color={colors.iconGray}
+            />
+          )}
+        />
+      )}
 
       <DrawerMenuItem
         label="Favorites"
