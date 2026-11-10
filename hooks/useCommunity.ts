@@ -44,7 +44,21 @@ export const useNotices = (filters: { eventType?: EventType; profile?: string })
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
-export const useLostFound = (filters: { kind?: LostFoundKind }) =>
+export const useNoticeFormConfig = () =>
+  useQuery({
+    queryKey: ["community", "notices", "form-config"],
+    queryFn: noticesService.formConfig,
+    staleTime: 5 * 60_000,
+  });
+
+export const useLostFoundFormConfig = () =>
+  useQuery({
+    queryKey: ["community", "lost-found", "form-config"],
+    queryFn: lostFoundService.formConfig,
+    staleTime: 5 * 60_000,
+  });
+
+export const useLostFound = (filters: { kind?: LostFoundKind; category?: string }) =>
   useInfiniteQuery({
     queryKey: ["community", "lost-found", filters],
     queryFn: ({ pageParam }) =>

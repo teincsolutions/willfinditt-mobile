@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { SectionGate } from "@/components/community/SectionGate";
-import { EVENT_TYPE_LABELS } from "@/components/community/CommunityCards";
+import { noticeTypeLabel } from "@/components/community/CommunityCards";
+import { ShareButton } from "@/components/community/ShareButton";
 import { ChatButton } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
@@ -46,7 +47,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }}>
       <Text style={{ color: colors.primary, fontWeight: "700" }}>
-        {EVENT_TYPE_LABELS[post.eventType]}
+        {noticeTypeLabel(post)}
       </Text>
       <Text style={[styles.title, { color: colors.text }]}>{post.title}</Text>
 
@@ -116,6 +117,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
         disabled={readOnly}
         label={readOnly ? "Messaging paused" : "Message the family"}
       />
+      <ShareButton title={post.title} path={`/notices/${post.id}`} />
       <Text style={{ color: colors.textLightGray, fontSize: 12, marginBottom: 32 }}>
         Posted {format(new Date(post.createdAt), "d MMM yyyy")}
         {post.visibility === "UNLISTED" ? " · Only people with the link" : ""}

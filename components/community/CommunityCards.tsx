@@ -3,14 +3,11 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { format, formatDistanceToNow } from "date-fns";
 import { useTheme } from "@/hooks/useTheme";
-import type { EventPost, EventType, LostFoundPost } from "@/types/community";
+import type { EventPost, LostFoundPost } from "@/types/community";
 
-export const EVENT_TYPE_LABELS: Record<EventType, string> = {
-  FUNERAL: "Funeral",
-  MEMORIAL: "Memorial",
-  OBITUARY: "Obituary",
-  OTHER: "Notice",
-};
+/** Readable type name (admin-managed list), falling back to the key. */
+export const noticeTypeLabel = (post: EventPost) =>
+  post.eventTypeLabel ?? post.eventType;
 
 export function noticeCover(post: EventPost): string | undefined {
   const by = (role: string) => post.images.find((i) => i.role === role)?.url;
@@ -35,13 +32,13 @@ export function NoticeCard({ post }: { post: EventPost }) {
           <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
           <Text style={[styles.thumbText, { color: colors.textGray }]}>
-            {EVENT_TYPE_LABELS[post.eventType]}
+            {noticeTypeLabel(post)}
           </Text>
         )}
       </View>
       <View style={styles.body}>
         <Text style={[styles.kicker, { color: colors.primary }]}>
-          {EVENT_TYPE_LABELS[post.eventType]}
+          {noticeTypeLabel(post)}
         </Text>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
           {post.title}
@@ -98,7 +95,14 @@ export function LostFoundCard({ post }: { post: LostFoundPost }) {
         )}
       </View>
       <View style={styles.body}>
-        <KindBadge kind={post.kind} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <KindBadge kind={post.kind} />
+          {post.categoryLabel ? (
+            <Text style={{ color: colors.textGray, fontSize: 12, marginBottom: 4 }}>
+              {post.categoryLabel}
+            </Text>
+          ) : null}
+        </View>
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
           {post.title}
         </Text>

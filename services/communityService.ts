@@ -7,6 +7,7 @@ import type {
   EventProfile,
   EventProfileInput,
   EventType,
+  LostFoundFormConfig,
   LostFoundInput,
   LostFoundKind,
   LostFoundPost,
@@ -51,8 +52,11 @@ export const noticesService = {
 };
 
 export const lostFoundService = {
+  formConfig: async (): Promise<LostFoundFormConfig> =>
+    (await api.get(`${V1}/lost-found/form-config`)).data.data,
   list: async (params: {
     kind?: LostFoundKind;
+    category?: string;
     cursor?: string;
   }): Promise<CursorPage<LostFoundPost>> =>
     (await api.get(`${V1}/lost-found/posts`, { params })).data,

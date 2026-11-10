@@ -9,23 +9,22 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SectionGate } from "@/components/community/SectionGate";
-import { EVENT_TYPE_LABELS, NoticeCard } from "@/components/community/CommunityCards";
+import { NoticeCard } from "@/components/community/CommunityCards";
 import { ChoiceChips } from "@/components/community/FormField";
-import { useNotices } from "@/hooks/useCommunity";
+import { useNoticeFormConfig, useNotices } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import type { EventType } from "@/types/community";
 
-const FILTERS: { value: EventType | "ALL"; label: string }[] = [
-  { value: "ALL", label: "All" },
-  ...(Object.keys(EVENT_TYPE_LABELS) as EventType[]).map((v) => ({
-    value: v,
-    label: EVENT_TYPE_LABELS[v],
-  })),
-];
 
 function NoticesList({ readOnly }: { readOnly: boolean }) {
   const { colors } = useTheme();
   const [type, setType] = useState<EventType | "ALL">("ALL");
+  // Types are admin-managed; chips show the active ones.
+  const { data: config } = useNoticeFormConfig();
+  const FILTERS: { value: EventType | "ALL"; label: string }[] = [
+    { value: "ALL", label: "All" },
+    ...(config?.eventTypes ?? []).map((t) => ({ value: t.value, label: t.label })),
+  ];
   const query = useNotices({ eventType: type === "ALL" ? undefined : type });
   const posts = query.data?.pages.flatMap((p) => p.items) ?? [];
 

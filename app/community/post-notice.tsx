@@ -23,6 +23,7 @@ import {
 } from "@/components/community/FormField";
 import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
+import { useNoticeFormConfig } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import { apiErrorMessage, noticesService } from "@/services/communityService";
 import type {
@@ -91,12 +92,6 @@ function ProfileForm({
   );
 }
 
-const TYPE_OPTIONS: { value: EventType; label: string }[] = [
-  { value: "FUNERAL", label: "Funeral" },
-  { value: "MEMORIAL", label: "Memorial" },
-  { value: "OBITUARY", label: "Obituary" },
-  { value: "OTHER", label: "Other" },
-];
 
 function NoticeForm({ existing }: { existing: EventPost | null }) {
   const { colors } = useTheme();
@@ -110,7 +105,17 @@ function NoticeForm({ existing }: { existing: EventPost | null }) {
     existing?.images.filter((i) => i.role === role).map((i) => i.url) ?? [];
   const existingAt = existing?.eventAt ? new Date(existing.eventAt) : null;
 
-  const [eventType, setEventType] = useState<EventType>(existing?.eventType ?? "FUNERAL");
+  const [eventType, setEventType] = useState<EventType>(
+    existing?.eventType ?? config.data?.eventTypes[0]?.value ?? "FUNERAL"
+  );
+  // Types are admin-managed. Keep the post's current type selectable even if
+  // admins have since switched it off.
+  const typeOptions = [
+    ...(existing && !config.data?.eventTypes.some((t) => t.value === existing.eventType)
+      ? [{ value: existing.eventType, label: existing.eventTypeLabel ?? existing.eventType }]
+      : []),
+    ...(config.data?.eventTypes ?? []).map((t) => ({ value: t.value, label: t.label })),
+  ];
   const [title, setTitle] = useState(existing?.title ?? "");
   const [body, setBody] = useState(existing?.body ?? "");
   const [date, setDate] = useState<Date | null>(existingAt);
@@ -131,7 +136,8 @@ function NoticeForm({ existing }: { existing: EventPost | null }) {
 
   const roles =
     config.data?.eventTypes.find((t) => t.value === eventType)?.imageRoles ??
-    (eventType === "OTHER" ? ["POSTER", "GALLERY"] : ["DECEASED_PHOTO", "POSTER", "GALLERY"]);
+    existing?.images.map((i) => i.role) ??
+    ["POSTER", "GALLERY"];
   const allowsDeceased = roles.includes("DECEASED_PHOTO");
 
   const save = async () => {
@@ -166,7 +172,7 @@ function NoticeForm({ existing }: { existing: EventPost | null }) {
   return (
     <View>
       <FieldLabel>Type of notice</FieldLabel>
-      <ChoiceChips options={TYPE_OPTIONS} value={eventType} onChange={setEventType} />
+      <ChoiceChips options={typeOptions} value={eventType} onChange={setEventType} />
       <FormField label="Title" hint="e.g. Funeral of the late Kofi Mensah" value={title} onChangeText={setTitle} maxLength={120} />
       <FormField label="Notice" hint="Programme, family details, anything people should know" value={body} onChangeText={setBody} multiline maxLength={5000} />
       <DateField label="Date (optional)" value={date} onChange={setDate} />
@@ -209,6 +215,8 @@ function Flow({ readOnly }: { readOnly: boolean }) {
   const { edit, profile: editProfile } = useLocalSearchParams<{ edit?: string; profile?: string }>();
   const { isAuthenticated } = useAuth();
   const [profileDone, setProfileDone] = useState(false);
+  // Types are admin-managed; wait for them so the form starts on a real one.
+  const typeConfig = useNoticeFormConfig();
   const profile = useQuery({
     queryKey: ["community", "my-notice-profile"],
     queryFn: noticesService.myProfile,
@@ -228,7 +236,7 @@ function Flow({ readOnly }: { readOnly: boolean }) {
       </Text>
     );
   }
-  if (profile.isLoading || (edit && mine.isLoading)) {
+  if (profile.isLoading || typeConfig.isLoading || (edit && mine.isLoading)) {
     return <ActivityIndicator color={colors.primary} />;
   }
   if (profile.data?.status === "SUSPENDED") {

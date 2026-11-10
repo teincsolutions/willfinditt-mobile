@@ -11,7 +11,7 @@ import { router } from "expo-router";
 import { SectionGate } from "@/components/community/SectionGate";
 import { LostFoundCard } from "@/components/community/CommunityCards";
 import { ChoiceChips } from "@/components/community/FormField";
-import { useLostFound } from "@/hooks/useCommunity";
+import { useLostFound, useLostFoundFormConfig } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import type { LostFoundKind } from "@/types/community";
 
@@ -24,7 +24,17 @@ const KINDS: { value: LostFoundKind | "ALL"; label: string }[] = [
 function LostFoundList({ readOnly }: { readOnly: boolean }) {
   const { colors } = useTheme();
   const [kind, setKind] = useState<LostFoundKind | "ALL">("ALL");
-  const query = useLostFound({ kind: kind === "ALL" ? undefined : kind });
+  // Categories are admin-managed; chips show the active ones.
+  const [category, setCategory] = useState("ALL");
+  const { data: config } = useLostFoundFormConfig();
+  const categoryOptions = [
+    { value: "ALL", label: "All categories" },
+    ...(config?.categories ?? []).map((c) => ({ value: c.value, label: c.label })),
+  ];
+  const query = useLostFound({
+    kind: kind === "ALL" ? undefined : kind,
+    category: category === "ALL" ? undefined : category,
+  });
   const posts = query.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
@@ -58,6 +68,9 @@ function LostFoundList({ readOnly }: { readOnly: boolean }) {
             </Pressable>
           )}
           <ChoiceChips options={KINDS} value={kind} onChange={setKind} />
+          {categoryOptions.length > 2 && (
+            <ChoiceChips options={categoryOptions} value={category} onChange={setCategory} />
+          )}
         </View>
       }
       ListEmptyComponent={

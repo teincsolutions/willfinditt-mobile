@@ -24,11 +24,20 @@ import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { apiErrorMessage, lostFoundService } from "@/services/communityService";
+import { useLostFoundFormConfig } from "@/hooks/useCommunity";
 import type { CityRef, LostFoundKind, LostFoundPost } from "@/types/community";
 
 function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<LostFoundKind>(existing?.kind ?? "LOST");
+  const { data: config } = useLostFoundFormConfig();
+  const [category, setCategory] = useState(existing?.category ?? "ITEM");
+  const categoryOptions = [
+    ...(existing && !config?.categories.some((c) => c.value === existing.category)
+      ? [{ value: existing.category, label: existing.categoryLabel ?? existing.category }]
+      : []),
+    ...(config?.categories ?? []).map((c) => ({ value: c.value, label: c.label })),
+  ];
   const [title, setTitle] = useState(existing?.title ?? "");
   const [body, setBody] = useState(existing?.body ?? "");
   const [place, setPlace] = useState(existing?.place ?? "");
@@ -45,6 +54,7 @@ function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
     setBusy(true);
     const input = {
       kind,
+      category,
       title: title.trim(),
       body: body.trim(),
       place: place.trim() || undefined,
@@ -77,6 +87,12 @@ function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
         value={kind}
         onChange={setKind}
       />
+      {categoryOptions.length > 1 && (
+        <>
+          <FieldLabel>What is it?</FieldLabel>
+          <ChoiceChips options={categoryOptions} value={category} onChange={setCategory} />
+        </>
+      )}
       <FormField label="Title" hint="e.g. Black wallet lost at Kaneshie" value={title} onChangeText={setTitle} maxLength={120} />
       <FormField
         label="Details"

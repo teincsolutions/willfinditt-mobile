@@ -10,6 +10,7 @@ import {
   RevealPhoneButton,
 } from "@/components/community/ContactButtons";
 import { useTheme } from "@/hooks/useTheme";
+import { ShareButton } from "@/components/community/ShareButton";
 import { lostFoundService } from "@/services/communityService";
 
 function Detail({ readOnly }: { readOnly: boolean }) {
@@ -38,6 +39,9 @@ function Detail({ readOnly }: { readOnly: boolean }) {
     <ScrollView contentContainerStyle={{ padding: 16 }}>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <KindBadge kind={post.kind} />
+        {post.categoryLabel ? (
+          <Text style={{ color: colors.textGray, fontSize: 12 }}>{post.categoryLabel}</Text>
+        ) : null}
         {resolved && (
           <Text style={[styles.resolved, { backgroundColor: colors.backgroundGray, color: colors.text }]}>
             Resolved
@@ -92,6 +96,7 @@ function Detail({ readOnly }: { readOnly: boolean }) {
           )}
         </>
       )}
+      <ShareButton title={post.title} path={`/lost-and-found/${post.id}`} />
       <Text style={{ color: colors.textLightGray, fontSize: 12, marginBottom: 32 }}>
         Meet in a public place. Never pay a &quot;reward&quot; before you see the item.
       </Text>
