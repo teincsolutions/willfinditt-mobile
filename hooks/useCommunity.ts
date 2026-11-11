@@ -74,17 +74,22 @@ export function useMinePages<T>(
   });
 }
 
-export const useNotices = (filters: {
-  eventType?: EventType;
-  profile?: string;
-  city?: string;
-}) =>
+export const useNotices = (
+  filters: {
+    eventType?: EventType;
+    profile?: string;
+    city?: string;
+    q?: string;
+  },
+  enabled = true
+) =>
   useInfiniteQuery({
     queryKey: ["community", "notices", filters],
     queryFn: ({ pageParam }) =>
       noticesService.list({ ...filters, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
   });
 
 export const useNoticeFormConfig = () =>
@@ -101,15 +106,20 @@ export const useLostFoundFormConfig = () =>
     staleTime: 5 * 60_000,
   });
 
-export const useLostFound = (filters: {
-  kind?: LostFoundKind;
-  category?: string;
-  city?: string;
-}) =>
+export const useLostFound = (
+  filters: {
+    kind?: LostFoundKind;
+    category?: string;
+    city?: string;
+    q?: string;
+  },
+  enabled = true
+) =>
   useInfiniteQuery({
     queryKey: ["community", "lost-found", filters],
     queryFn: ({ pageParam }) =>
       lostFoundService.list({ ...filters, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
   });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -30,8 +30,17 @@ import {
 import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
-import { apiErrorMessage, lostFoundService } from "@/services/communityService";
-import { useLostFoundFormConfig, useMyKey } from "@/hooks/useCommunity";
+import {
+  apiErrorMessage,
+  lostFoundService,
+  noticesService,
+} from "@/services/communityService";
+import {
+  isOpen,
+  useLostFoundFormConfig,
+  useMyKey,
+  useSection,
+} from "@/hooks/useCommunity";
 import type {
   CityRef,
   ListingPeriodInput,
@@ -43,9 +52,11 @@ import type {
 function LostFoundForm({
   existing,
   config,
+  profileName,
 }: {
   existing: LostFoundPost | null;
   config?: LostFoundFormConfig;
+  profileName?: string;
 }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -74,8 +85,15 @@ function LostFoundForm({
   const [phone, setPhone] = useState(existing?.phone ?? "");
   // Older posts may show the neutral name; ask for a real choice on edit.
   const [posterName, setPosterName] = useState(
-    existing?.posterName === "Willfinditt user" ? "" : (existing?.posterName ?? "")
+    existing?.posterName === "Willfinditt user"
+      ? ""
+      : (existing?.posterName ?? profileName ?? "")
   );
+  const usingProfile = Boolean(profileName) && !existing;
+
+  useEffect(() => {
+    if (usingProfile && !posterName) setPosterName(profileName ?? "");
+  }, [profileName, posterName, usingProfile]);
   const [images, setImages] = useState<UploadedImage[]>(
     (existing?.images ?? [])
       .filter((i): i is typeof i & { assetId: string } => Boolean(i.assetId))
@@ -87,7 +105,7 @@ function LostFoundForm({
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
-    if (posterName.trim().length < (rules.posterName.min ?? 2)) {
+    if (!usingProfile && posterName.trim().length < (rules.posterName.min ?? 2)) {
       toast.error("Enter a name to show (a nickname is fine).");
       return;
     }
@@ -101,7 +119,7 @@ function LostFoundForm({
       happenedAt: date ? date.toISOString() : undefined,
       cityId: city?.id,
       phone: phone.trim() || undefined,
-      posterName: posterName.trim(),
+      posterName: (usingProfile ? profileName : posterName.trim()) ?? "",
       images: images.map((i) => i.assetId),
     };
     try {
@@ -167,19 +185,34 @@ function LostFoundForm({
         onChangeText={setPhone}
         keyboardType="phone-pad"
       />
-      <FormField
-        label="Name to show"
-        hint="Shown on the post and in messages. A nickname is fine."
-        value={posterName}
-        onChangeText={setPosterName}
-        maxLength={rules.posterName.max}
-      />
+      {usingProfile ? (
+        <Text style={{ color: colors.textGray, marginBottom: 16 }}>
+          Posting as <Text style={{ color: colors.text, fontWeight: "700" }}>{profileName}</Text>
+          {"  "}
+          <Text
+            style={{ color: colors.primary, fontWeight: "700" }}
+            onPress={() =>
+              router.push({ pathname: "/community/post-notice", params: { profile: "1" } })
+            }
+          >
+            Edit profile
+          </Text>
+        </Text>
+      ) : (
+        <FormField
+          label="Name to show"
+          hint="Shown on the post and in messages. A nickname is fine."
+          value={posterName}
+          onChangeText={setPosterName}
+          maxLength={rules.posterName.max}
+        />
+      )}
       <FieldLabel>{`Photos (optional, up to ${rules.images.max ?? 6})`}</FieldLabel>
       <CommunityImagePicker images={images} onChange={setImages} max={rules.images.max ?? 6} />
       {existing ? (
         <Text style={{ color: colors.textGray, marginBottom: 16 }}>
           {expiryText(existing.expiresAt)}. To keep it up for longer, use Renew
-          in My community posts.
+          in My community.
         </Text>
       ) : (
         <ListingPeriodPicker value={listing} onChange={setListing} rules={config?.listing} />
@@ -195,6 +228,14 @@ function Flow({ readOnly }: { readOnly: boolean }) {
   const { isAuthenticated } = useAuth();
   const myKey = useMyKey();
   const config = useLostFoundFormConfig();
+  const noticeSection = useSection("event_notices");
+  const profileEnabled = isOpen(noticeSection.state);
+  const profile = useQuery({
+    queryKey: [...myKey, "notice-profile"],
+    queryFn: noticesService.myProfile,
+    enabled: isAuthenticated && profileEnabled,
+    retry: false,
+  });
   // Owner-only fetch by id, so any of my posts can be edited (not just
   // the first page of my list).
   const existing = useQuery({
@@ -212,15 +253,43 @@ function Flow({ readOnly }: { readOnly: boolean }) {
       </Text>
     );
   }
-  if (config.isLoading || (edit && existing.isLoading)) {
+  if (config.isLoading || (edit && existing.isLoading) || (profileEnabled && profile.isLoading)) {
     return <ActivityIndicator color={colors.primary} />;
   }
   if (edit && !existing.data) return <Text style={{ color: colors.text }}>Post not found.</Text>;
+  if (profileEnabled && !profile.data && !edit) {
+    return (
+      <View style={{ padding: 8 }}>
+        <Text style={{ color: colors.text, fontSize: 19, fontWeight: "800" }}>
+          Set up your community profile first
+        </Text>
+        <Text style={{ color: colors.textGray, marginTop: 6, marginBottom: 16 }}>
+          One name and photo for your notices and lost &amp; found posts. Your
+          account details stay private.
+        </Text>
+        <Text
+          style={{ color: colors.primary, fontWeight: "700", fontSize: 15 }}
+          onPress={() =>
+            router.push({ pathname: "/community/post-notice", params: { profile: "1" } })
+          }
+        >
+          Set up my community profile
+        </Text>
+        <Text
+          style={{ color: colors.textGray, fontWeight: "600", marginTop: 16 }}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+        >
+          Go back
+        </Text>
+      </View>
+    );
+  }
   return (
     <LostFoundForm
       key={existing.data?.id ?? "new"}
       existing={existing.data ?? null}
       config={config.data}
+      profileName={profile.data?.displayName}
     />
   );
 }

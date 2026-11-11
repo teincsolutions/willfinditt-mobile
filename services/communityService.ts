@@ -56,6 +56,7 @@ export const noticesService = {
     eventType?: EventType;
     profile?: string;
     city?: string;
+    q?: string;
     cursor?: string;
   }): Promise<CursorPage<EventPost>> =>
     (await api.get(`${V1}/event-notices/posts`, { params })).data,
@@ -97,6 +98,7 @@ export const lostFoundService = {
     kind?: LostFoundKind;
     category?: string;
     city?: string;
+    q?: string;
     cursor?: string;
   }): Promise<CursorPage<LostFoundPost>> =>
     (await api.get(`${V1}/lost-found/posts`, { params })).data,

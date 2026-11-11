@@ -28,19 +28,19 @@ export default function PostChooserScreen() {
   const options = [
     {
       href: "/ads/create" as const,
-      title: "Sell or advertise",
+      title: "Sell an item or ad",
       text: "Products, services, property, jobs and everything else.",
       show: true,
     },
     {
       href: "/community/post-notice" as const,
-      title: "Events & Notices",
+      title: "Post a notice",
       text: "Funerals, memorials, obituaries and other notices.",
       show: notices,
     },
     {
       href: "/community/post-lost-found" as const,
-      title: "Lost & Found",
+      title: "Post lost or found",
       text: "Report something you lost or something you found.",
       show: lostFound,
     },
@@ -54,7 +54,7 @@ export default function PostChooserScreen() {
       {options.map((o) => (
         <Pressable
           key={o.href}
-          onPress={() => router.replace(o.href)}
+          onPress={() => router.push(o.href)}
           style={{
             borderWidth: 1,
             borderColor: colors.border,

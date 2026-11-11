@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -53,10 +53,12 @@ const asUploaded = (images: { assetId?: string; url: string | null }[]) =>
 function ProfileForm({
   profile,
   config,
+  editing = false,
   onSaved,
 }: {
   profile: EventProfile | null;
   config?: EventFormConfig;
+  editing?: boolean;
   onSaved: () => void;
 }) {
   const { colors } = useTheme();
@@ -86,7 +88,7 @@ function ProfileForm({
         // Only send the photo when it changed.
         ...(photoId !== (profile?.photoMediaId ?? null) ? { photoAssetId: photoId } : {}),
       });
-      toast.success("Profile saved");
+      toast.success(editing ? "Profile updated" : "Profile saved — now add your notice");
       onSaved();
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not save the profile"));
@@ -97,12 +99,17 @@ function ProfileForm({
 
   return (
     <View>
+      {!editing ? (
+        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800", marginBottom: 6 }}>
+          Step 1 of 2 · Your community profile
+        </Text>
+      ) : null}
       <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>
-        {profile ? "Edit your notices profile" : "First, who is posting?"}
+        {profile ? "Edit your community profile" : "Set up your community profile"}
       </Text>
       <Text style={{ color: colors.textGray, marginVertical: 8 }}>
-        This name appears on your notices, e.g. &quot;The Mensah Family&quot;. Your
-        account details stay private.
+        This name and photo appear on your notices and lost &amp; found posts,
+        e.g. &quot;The Mensah Family&quot;. Your account details stay private.
       </Text>
       <FormField label="Family or organiser name" value={displayName} onChangeText={setDisplayName} maxLength={nameMax} />
       <FormField
@@ -117,7 +124,7 @@ function ProfileForm({
       <FormField label="About (optional)" value={about} onChangeText={setAbout} multiline maxLength={aboutMax} />
       <FieldLabel>Photo (optional)</FieldLabel>
       <CommunityImagePicker images={photo} onChange={setPhoto} max={1} />
-      <SubmitButton label="Continue" busy={busy} onPress={save} />
+      <SubmitButton label={editing ? "Save profile" : "Save profile & continue"} busy={busy} onPress={save} />
     </View>
   );
 }
@@ -208,6 +215,11 @@ function NoticeForm({
 
   return (
     <View>
+      {!existing ? (
+        <Text style={{ color: colors.primary, fontSize: 12, fontWeight: "800", marginBottom: 8 }}>
+          Step 2 of 2 · Your notice
+        </Text>
+      ) : null}
       <FieldLabel>Type of notice</FieldLabel>
       <ChoiceChips options={typeOptions} value={eventType} onChange={setEventType} />
       <FormField
@@ -281,7 +293,7 @@ function NoticeForm({
   );
 }
 
-function Flow({ readOnly }: { readOnly: boolean }) {
+function Flow({ readOnly, onProfileSaved }: { readOnly: boolean; onProfileSaved?: () => void }) {
   const { colors } = useTheme();
   const { edit, profile: editProfile } = useLocalSearchParams<{ edit?: string; profile?: string }>();
   const { isAuthenticated } = useAuth();
@@ -321,9 +333,11 @@ function Flow({ readOnly }: { readOnly: boolean }) {
       <ProfileForm
         profile={profile.data ?? null}
         config={config.data}
+        editing={editProfile === "1"}
         onSaved={() => {
           setProfileDone(true);
           profile.refetch();
+          onProfileSaved?.();
           if (editProfile === "1") router.back();
         }}
       />
@@ -340,6 +354,7 @@ function Flow({ readOnly }: { readOnly: boolean }) {
 }
 
 export default function PostNoticeScreen() {
+  const scrollRef = useRef<ScrollView>(null);
   return (
     <SectionGate section="event_notices">
       {({ readOnly }) => (
@@ -347,8 +362,15 @@ export default function PostNoticeScreen() {
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
-            <Flow readOnly={readOnly} />
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={{ padding: 16 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Flow
+              readOnly={readOnly}
+              onProfileSaved={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+            />
           </ScrollView>
         </KeyboardAvoidingView>
       )}

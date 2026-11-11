@@ -1,0 +1,155 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { router, usePathname } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@/hooks/useTheme";
+import { useAuth } from "@/hooks/useAuth";
+import { useChatStats } from "@/hooks/useChats";
+
+type TabKey = "home" | "community" | "messages";
+
+const ICONS: Record<TabKey, { active: string; inactive: string; label: string }> = {
+  home: { active: "home", inactive: "home-outline", label: "Home" },
+  community: {
+    active: "account-group",
+    inactive: "account-group-outline",
+    label: "Community",
+  },
+  messages: {
+    active: "message-text",
+    inactive: "message-text-outline",
+    label: "Messages",
+  },
+};
+
+/**
+ * The app's three primary destinations. Messages moved out of the drawer;
+ * the drawer still holds Favorites, Notifications, Business, Settings and
+ * Support. Hidden on auth, detail and form screens so those keep a back
+ * button and full height.
+ */
+export function BottomNav() {
+  const pathname = usePathname();
+  const { colors, spacing } = useTheme();
+  const { isAuthenticated } = useAuth();
+  const insets = useSafeAreaInsets();
+  const { data: chatStats } = useChatStats(isAuthenticated);
+
+  const path = pathname.replace(/^\/\(drawers\)/, "").replace(/\/$/, "") || "/";
+  const active: TabKey | null =
+    path === "/"
+      ? "home"
+      : path === "/community" || path === "/community/profile"
+        ? "community"
+        : path === "/messages"
+          ? "messages"
+          : null;
+
+  if (!active) return null;
+
+  const items: {
+    key: TabKey;
+    onPress: () => void;
+    count?: number;
+  }[] = [
+    { key: "home", onPress: () => router.navigate("/") },
+    { key: "community", onPress: () => router.navigate("/community") },
+    {
+      key: "messages",
+      onPress: () => router.navigate("/messages"),
+      count: chatStats?.unreadMessages ?? 0,
+    },
+  ];
+
+  return (
+    <View
+      accessibilityRole="tablist"
+      style={[
+        styles.bar,
+        {
+          backgroundColor: colors.background,
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(insets.bottom, 8),
+          paddingHorizontal: spacing.sm,
+        },
+      ]}
+    >
+      {items.map((item) => {
+        const selected = active === item.key;
+        const meta = ICONS[item.key];
+        return (
+          <Pressable
+            key={item.key}
+            accessibilityRole="tab"
+            accessibilityLabel={meta.label}
+            accessibilityState={{ selected }}
+            onPress={item.onPress}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.item,
+              { opacity: pressed ? 0.65 : 1 },
+            ]}
+          >
+            <View>
+              <MaterialCommunityIcons
+                name={(selected ? meta.active : meta.inactive) as never}
+                size={24}
+                color={selected ? colors.primary : colors.textGray}
+              />
+              {item.count ? (
+                <View
+                  style={[
+                    styles.badge,
+                    { backgroundColor: colors.error, borderColor: colors.background },
+                  ]}
+                >
+                  <Text style={styles.badgeText}>
+                    {item.count > 9 ? "9+" : item.count}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Text
+              style={[
+                styles.label,
+                { color: selected ? colors.primary : colors.textGray },
+              ]}
+            >
+              {meta.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: "row",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 6,
+  },
+  item: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingVertical: 2,
+    minHeight: 48,
+  },
+  label: { fontSize: 11, fontWeight: "600" },
+  badge: {
+    position: "absolute",
+    top: -4,
+    right: -8,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 3,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeText: { color: "#fff", fontSize: 9, fontWeight: "800" },
+});
