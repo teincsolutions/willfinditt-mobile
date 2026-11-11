@@ -5,7 +5,6 @@ import "@/services/fcmBackgroundHandler";
 import "@react-native-firebase/app";
 
 import { OTAUpdateBanner } from "@/components/ui/OTAUpdateBanner";
-import { BottomNav } from "@/components/navigation/BottomNav";
 import { QueryProvider } from "@/contexts/QueryProvider";
 import { AppThemeProvider } from "@/contexts/ThemeContext";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
@@ -158,7 +157,6 @@ export default function RootLayout() {
               <Stack.Screen name="threads" />
               <Stack.Screen name="pages" />
             </Stack>
-            <BottomNav />
           </View>
           <Toaster />
           <StatusBar style="auto" />

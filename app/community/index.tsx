@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { BottomNav } from "@/components/navigation/BottomNav";
 import { CommunitySearch } from "@/components/community/CommunitySearch";
 import {
   LostFoundCard,
@@ -315,10 +316,11 @@ export default function CommunityHubScreen() {
   );
 
   return (
-    <FlatList
-      data={data}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <FlatList
+        style={{ flex: 1, backgroundColor: colors.background }}
+        data={data}
       keyExtractor={(item) => item.id}
-      style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
       ListHeaderComponent={header}
       refreshControl={
@@ -380,7 +382,9 @@ export default function CommunityHubScreen() {
           <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} />
         ) : null
       }
-    />
+      />
+      <BottomNav />
+    </View>
   );
 }
 

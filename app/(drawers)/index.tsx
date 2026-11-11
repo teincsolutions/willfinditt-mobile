@@ -15,6 +15,7 @@ import AppView from "@/components/ui/AppView";
 import CustomRefreshControl from "@/components/ui/CustomRefreshControl";
 import FilterTabs from "@/components/ui/FilterTabs";
 import { Header } from "@/components/ui/Header";
+import { BottomNav } from "@/components/navigation/BottomNav";
 import SecondaryTextButton from "@/components/ui/SecondaryTextButton";
 import { ToggleAction } from "@/components/ui/ToggleAction";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -310,6 +311,7 @@ export default function HomeScreen() {
       {/* Scrollable Content */}
       <MasonryList
         style={{
+          flex: 1,
           gap: spacing.sm,
           paddingHorizontal: spacing.md,
           backgroundColor: colors.background,
@@ -355,6 +357,7 @@ export default function HomeScreen() {
           </AppView>
         }
       />
+      <BottomNav />
     </AppView>
   );
 }

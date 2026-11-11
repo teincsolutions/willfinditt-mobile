@@ -24,6 +24,7 @@ import {
   ListingActions,
   expiryText,
 } from "@/components/community/ListingPeriod";
+import { BottomNav } from "@/components/navigation/BottomNav";
 import { useAuth } from "@/hooks/useAuth";
 import {
   isOpen,
@@ -347,9 +348,10 @@ export default function CommunityProfileScreen() {
   }
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={{ paddingBottom: 28 }}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.background }}
+        contentContainerStyle={{ paddingBottom: 28 }}
       refreshControl={
         <RefreshControl
           refreshing={notices.isRefetching || lost.isRefetching}
@@ -547,7 +549,9 @@ export default function CommunityProfileScreen() {
           </>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+      <BottomNav />
+    </View>
   );
 }
 

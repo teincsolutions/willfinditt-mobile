@@ -4,6 +4,7 @@ import { SearchBar } from "@/components/search/SearchBar";
 import AppText from "@/components/ui/AppText";
 import AppView from "@/components/ui/AppView";
 import { Header } from "@/components/ui/Header";
+import { BottomNav } from "@/components/navigation/BottomNav";
 import IconButton from "@/components/ui/IconButton";
 import { useAuth } from "@/hooks/useAuth";
 import { useChats } from "@/hooks/useChats";
@@ -171,7 +172,7 @@ export default function MessagesScreen() {
         }}
       />
       <FlatList
-        style={{ backgroundColor: colors.background }}
+        style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{
           flexGrow: 1,
           paddingBottom: insets.bottom + spacing.md,
@@ -200,6 +201,7 @@ export default function MessagesScreen() {
         }}
         onEndReachedThreshold={0.5}
       />
+      <BottomNav />
     </AppView>
   );
 }
