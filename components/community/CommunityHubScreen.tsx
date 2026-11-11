@@ -19,6 +19,7 @@ import {
 } from "@/components/community/CommunityCards";
 import { CityPickerField } from "@/components/community/CityPickerField";
 import { promptLogin } from "@/components/community/ContactButtons";
+import { DatingHubSection } from "@/components/community/DatingHubSection";
 import { ChoiceChips } from "@/components/community/FormField";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -40,7 +41,7 @@ import type {
   LostFoundPost,
 } from "@/types/community";
 
-type Tab = "notices" | "lost-found";
+type Tab = "notices" | "lost-found" | "dating";
 
 const initials = (name: string) =>
   name
@@ -60,15 +61,25 @@ export default function CommunityHubScreen() {
     sections.data?.find((section) => section.key === key)?.state;
   const noticesState = stateOf("event_notices");
   const lostState = stateOf("lost_found");
+  const datingState = stateOf("dating");
   const noticesOpen = isOpen(noticesState);
   const lostOpen = isOpen(lostState);
+  const datingOpen = datingState === "ON";
   const canPostNotices = noticesState === "ON";
   const canPostLost = lostState === "ON";
   const anyPosting = canPostNotices || canPostLost;
 
   const [tab, setTab] = useState<Tab>("notices");
   const activeTab: Tab =
-    tab === "lost-found" && lostOpen ? "lost-found" : noticesOpen ? "notices" : "lost-found";
+    tab === "dating" && datingOpen
+      ? "dating"
+      : tab === "lost-found" && lostOpen
+      ? "lost-found"
+      : noticesOpen
+      ? "notices"
+      : lostOpen
+      ? "lost-found"
+      : "dating";
 
   const [q, setQ] = useState("");
   const debouncedQ = useDebouncedValue(q);
@@ -112,7 +123,7 @@ export default function CommunityHubScreen() {
   const lostPosts = lostQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const activeQuery = activeTab === "notices" ? noticesQuery : lostQuery;
   const data: (EventPost | LostFoundPost)[] =
-    activeTab === "notices" ? notices : lostPosts;
+    activeTab === "dating" ? [] : activeTab === "notices" ? notices : lostPosts;
 
   const activeFlag = sections.data?.find(
     (section) => section.key === (activeTab === "notices" ? "event_notices" : "lost_found")
@@ -165,7 +176,7 @@ export default function CommunityHubScreen() {
     );
   }
 
-  if (!noticesOpen && !lostOpen) {
+  if (!noticesOpen && !lostOpen && !datingOpen) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>
         <Text style={[styles.title, { color: colors.text }]}>Community is not available</Text>
@@ -269,49 +280,71 @@ export default function CommunityHubScreen() {
             </Text>
           </Pressable>
         )}
-      </View>
-
-      <CommunitySearch
-        value={q}
-        onChange={setQ}
-        placeholder={
-          activeTab === "lost-found"
-            ? "Search lost & found…"
-            : "Search notices by title or description…"
-        }
-      />
-
-      {banner ? (
-        <View style={[styles.banner, { backgroundColor: colors.warningLight }]}>
-          <Text style={{ color: colors.text, textAlign: "center" }}>{banner}</Text>
-        </View>
-      ) : null}
-
-      {/* Filters */}
-      <View style={{ marginTop: spacing.sm }}>
-        {activeTab === "notices" ? (
-          <>
-            <ChoiceChips options={noticeTypes} value={eventType} onChange={setEventType} />
-            <CityPickerField value={noticeCity} onChange={setNoticeCity} label="Filter by city" />
-          </>
-        ) : (
-          <>
-            <ChoiceChips
-              options={[
-                { value: "ALL" as const, label: "All" },
-                { value: "LOST" as const, label: "Lost" },
-                { value: "FOUND" as const, label: "Found" },
-              ]}
-              value={kind}
-              onChange={setKind}
-            />
-            {categories.length > 2 && (
-              <ChoiceChips options={categories} value={category} onChange={setCategory} />
-            )}
-            <CityPickerField value={lostCity} onChange={setLostCity} label="Filter by city" />
-          </>
+        {datingOpen && (
+          <Pressable
+            onPress={() => setTab("dating")}
+            style={[
+              styles.tab,
+              activeTab === "dating" && { borderBottomColor: colors.primary },
+            ]}
+          >
+            <Text
+              style={{
+                color: activeTab === "dating" ? colors.primary : colors.textGray,
+                fontWeight: "700",
+              }}
+            >
+              Dating
+            </Text>
+          </Pressable>
         )}
       </View>
+
+      {activeTab !== "dating" ? (
+        <>
+          <CommunitySearch
+            value={q}
+            onChange={setQ}
+            placeholder={
+              activeTab === "lost-found"
+                ? "Search lost & found…"
+                : "Search notices by title or description…"
+            }
+          />
+
+          {banner ? (
+            <View style={[styles.banner, { backgroundColor: colors.warningLight }]}>
+              <Text style={{ color: colors.text, textAlign: "center" }}>{banner}</Text>
+            </View>
+          ) : null}
+
+          {/* Filters */}
+          <View style={{ marginTop: spacing.sm }}>
+            {activeTab === "notices" ? (
+              <>
+                <ChoiceChips options={noticeTypes} value={eventType} onChange={setEventType} />
+                <CityPickerField value={noticeCity} onChange={setNoticeCity} label="Filter by city" />
+              </>
+            ) : (
+              <>
+                <ChoiceChips
+                  options={[
+                    { value: "ALL" as const, label: "All" },
+                    { value: "LOST" as const, label: "Lost" },
+                    { value: "FOUND" as const, label: "Found" },
+                  ]}
+                  value={kind}
+                  onChange={setKind}
+                />
+                {categories.length > 2 && (
+                  <ChoiceChips options={categories} value={category} onChange={setCategory} />
+                )}
+                <CityPickerField value={lostCity} onChange={setLostCity} label="Filter by city" />
+              </>
+            )}
+          </View>
+        </>
+      ) : null}
     </View>
   );
 
@@ -340,7 +373,9 @@ export default function CommunityHubScreen() {
         )
       }
       ListEmptyComponent={
-        activeQuery.isLoading ? (
+        activeTab === "dating" ? (
+          <DatingHubSection />
+        ) : activeQuery.isLoading ? (
           <View style={{ paddingVertical: 32, alignItems: "center" }}>
             <ActivityIndicator color={colors.primary} />
           </View>

@@ -6,11 +6,14 @@ import {
 import { AUTH_QUERY_KEYS } from "@/hooks/queryKeys";
 import {
   communityService,
+  datingService,
   lostFoundService,
   noticesService,
 } from "@/services/communityService";
 import type {
   CursorPage,
+  DatingGender,
+  DatingLookingFor,
   EventType,
   LostFoundKind,
   SectionKey,
@@ -123,3 +126,68 @@ export const useLostFound = (
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
   });
+
+// --- Love & Dating (Phase 2 — plan v3 PR 14) --------------------------------
+
+export const useMyDatingKyc = (enabled = true) => {
+  const myKey = useMyKey();
+  return useQuery({
+    queryKey: [...myKey, "dating-kyc"],
+    queryFn: datingService.myKyc,
+    enabled,
+    retry: false,
+  });
+};
+
+export const useMyDatingProfile = (enabled = true) => {
+  const myKey = useMyKey();
+  return useQuery({
+    queryKey: [...myKey, "dating-profile"],
+    queryFn: datingService.myProfile,
+    enabled,
+    retry: false,
+  });
+};
+
+export const useDatingPosts = (
+  filters: {
+    city?: string;
+    gender?: DatingGender;
+    lookingFor?: DatingLookingFor;
+  },
+  enabled = true
+) =>
+  useInfiniteQuery({
+    queryKey: ["community", "dating", "posts", filters],
+    queryFn: ({ pageParam }) =>
+      datingService.listPosts({ ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
+  });
+
+export const useDatingConversations = (enabled = true) => {
+  const myKey = useMyKey();
+  return useQuery({
+    queryKey: [...myKey, "dating-conversations"],
+    queryFn: datingService.listConversations,
+    enabled,
+    refetchInterval: 15_000,
+  });
+};
+
+export const useDatingMessages = (
+  conversationId: string | null,
+  enabled = true
+) => {
+  const myKey = useMyKey();
+  return useInfiniteQuery({
+    queryKey: [...myKey, "dating-messages", conversationId],
+    queryFn: ({ pageParam }) =>
+      datingService.listMessages(conversationId as string, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: enabled && Boolean(conversationId),
+    refetchInterval: 10_000,
+  });
+};

@@ -2,6 +2,17 @@ import api from "./api";
 import type {
   CommunityImage,
   CursorPage,
+  DatingConversation,
+  DatingFormConfig,
+  DatingGender,
+  DatingKycState,
+  DatingKycSubmitInput,
+  DatingLookingFor,
+  DatingMessage,
+  DatingMyProfile,
+  DatingPost,
+  DatingPostInput,
+  DatingProfileInput,
   EventFormConfig,
   EventPost,
   EventPostInput,
@@ -124,6 +135,119 @@ export const lostFoundService = {
     (await api.post(`${V1}/lost-found/posts/${id}/phone`)).data.data.phone,
   chat: async (id: string): Promise<{ chatId: string }> =>
     (await api.post(`${V1}/lost-found/posts/${id}/chat`)).data.data,
+};
+
+export const datingService = {
+  formConfig: async (): Promise<DatingFormConfig> =>
+    (await api.get(`${V1}/dating/form-config`)).data.data,
+
+  myKyc: async (): Promise<DatingKycState | null> =>
+    (await api.get(`${V1}/dating/kyc/me`)).data.data,
+
+  uploadKycImage: async (photo: {
+    uri: string;
+    mimeType?: string | null;
+    fileName?: string | null;
+  }): Promise<{ key: string; url: string }> => {
+    const form = new FormData();
+    form.append("file", {
+      uri: photo.uri,
+      type: photo.mimeType || "image/jpeg",
+      name: photo.fileName || `kyc-${Date.now()}.jpg`,
+    } as unknown as Blob);
+    const res = await api.post(`${V1}/dating/kyc/upload`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res.data.data;
+  },
+
+  submitKyc: async (input: DatingKycSubmitInput): Promise<DatingKycState> =>
+    (await api.post(`${V1}/dating/kyc/me`, input)).data.data,
+
+  myProfile: async (): Promise<DatingMyProfile | null> =>
+    (await api.get(`${V1}/dating/profile/me`)).data.data,
+
+  createProfile: async (input: DatingProfileInput): Promise<DatingMyProfile> =>
+    (await api.post(`${V1}/dating/profile/me`, input)).data.data,
+
+  updateProfile: async (input: DatingProfileInput): Promise<DatingMyProfile> =>
+    (await api.patch(`${V1}/dating/profile/me`, input)).data.data,
+
+  deleteProfile: async (): Promise<void> => {
+    await api.delete(`${V1}/dating/profile/me`);
+  },
+
+  listPosts: async (params: {
+    city?: string;
+    gender?: DatingGender;
+    lookingFor?: DatingLookingFor;
+    cursor?: string;
+  }): Promise<CursorPage<DatingPost>> =>
+    (await api.get(`${V1}/dating/posts`, { params })).data,
+
+  createPost: async (input: DatingPostInput): Promise<DatingPost> =>
+    (await api.post(`${V1}/dating/posts`, input)).data.data,
+
+  startConversation: async (postId: string): Promise<DatingConversation> =>
+    (await api.post(`${V1}/dating/posts/${postId}/conversations`)).data.data,
+
+  listConversations: async (): Promise<DatingConversation[]> =>
+    (await api.get(`${V1}/dating/conversations`)).data.items,
+
+  listMessages: async (
+    conversationId: string,
+    cursor?: string
+  ): Promise<CursorPage<DatingMessage>> =>
+    (
+      await api.get(`${V1}/dating/conversations/${conversationId}/messages`, {
+        params: { cursor },
+      })
+    ).data,
+
+  sendMessage: async (
+    conversationId: string,
+    input: {
+      type?: "TEXT" | "IMAGE" | "PHONE_SHARE";
+      text?: string;
+      mediaAssetId?: string;
+    }
+  ): Promise<DatingMessage> =>
+    (
+      await api.post(
+        `${V1}/dating/conversations/${conversationId}/messages`,
+        input
+      )
+    ).data.data,
+
+  markRead: async (conversationId: string): Promise<void> => {
+    await api.post(`${V1}/dating/conversations/${conversationId}/read`);
+  },
+
+  sharePhone: async (
+    conversationId: string,
+    phone?: string
+  ): Promise<DatingMessage> =>
+    (
+      await api.post(`${V1}/dating/conversations/${conversationId}/messages`, {
+        type: "PHONE_SHARE",
+        ...(phone ? { text: phone } : {}),
+      })
+    ).data.data,
+
+  deleteConversation: async (conversationId: string): Promise<void> => {
+    await api.delete(`${V1}/dating/conversations/${conversationId}`);
+  },
+
+  reportMessage: async (
+    conversationId: string,
+    messageId: string,
+    reason: string
+  ): Promise<void> => {
+    await api.post(`${V1}/dating/conversations/${conversationId}/report`, {
+      messageId,
+      reason,
+    });
+  },
 };
 
 export function apiErrorMessage(error: unknown, fallback: string): string {
