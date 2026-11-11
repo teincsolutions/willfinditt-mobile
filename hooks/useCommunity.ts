@@ -1,10 +1,16 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { AUTH_QUERY_KEYS } from "@/hooks/queryKeys";
 import {
   communityService,
   lostFoundService,
   noticesService,
 } from "@/services/communityService";
 import type {
+  CursorPage,
   EventType,
   LostFoundKind,
   SectionKey,
@@ -17,14 +23,19 @@ export const useSections = () =>
     queryKey: ["community", "sections"],
     queryFn: communityService.sections,
     staleTime: 60_000,
-    retry: 1,
+    retry: 2,
   });
 
+/**
+ * State of one section. `isError` means the flags could not be loaded,
+ * which is not the same as OFF: screens show a retry instead.
+ */
 export const useSection = (key: SectionKey) => {
   const query = useSections();
   const flag = query.data?.find((f) => f.key === key);
   return {
     isLoading: query.isLoading,
+    isError: query.isError && !query.data,
     state: (flag?.state ?? "OFF") as SectionState,
     bannerMessage: flag?.bannerMessage ?? null,
     refetch: query.refetch,
@@ -35,7 +46,39 @@ export const useSection = (key: SectionKey) => {
 export const isOpen = (state?: SectionState) =>
   state === "ON" || state === "READ_ONLY";
 
-export const useNotices = (filters: { eventType?: EventType; profile?: string }) =>
+/**
+ * Query key prefix for the signed-in user's own community data. Includes
+ * the user id, so switching accounts never shows the previous user's posts.
+ */
+export const useMyKey = () => {
+  // Read the signed-in user from the cache (useAuth would add a logout
+  // listener per screen).
+  const user = useQueryClient().getQueryData<{ id: string } | null>(
+    AUTH_QUERY_KEYS.AUTH_USER
+  );
+  return ["community", "me", user?.id ?? "signed-out"] as const;
+};
+
+/** Pages of the signed-in user's own posts. */
+export function useMinePages<T>(
+  key: readonly unknown[],
+  fetchPage: (cursor?: string) => Promise<CursorPage<T>>,
+  enabled: boolean
+) {
+  return useInfiniteQuery({
+    queryKey: key,
+    queryFn: ({ pageParam }) => fetchPage(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
+  });
+}
+
+export const useNotices = (filters: {
+  eventType?: EventType;
+  profile?: string;
+  city?: string;
+}) =>
   useInfiniteQuery({
     queryKey: ["community", "notices", filters],
     queryFn: ({ pageParam }) =>
@@ -58,7 +101,11 @@ export const useLostFoundFormConfig = () =>
     staleTime: 5 * 60_000,
   });
 
-export const useLostFound = (filters: { kind?: LostFoundKind; category?: string }) =>
+export const useLostFound = (filters: {
+  kind?: LostFoundKind;
+  category?: string;
+  city?: string;
+}) =>
   useInfiniteQuery({
     queryKey: ["community", "lost-found", filters],
     queryFn: ({ pageParam }) =>

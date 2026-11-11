@@ -10,10 +10,17 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner-native";
-import AdImageUploader from "@/components/ads/AdImageUploader";
 import { SectionGate } from "@/components/community/SectionGate";
 import { CityPickerField } from "@/components/community/CityPickerField";
 import { DateField } from "@/components/community/DateField";
+import {
+  CommunityImagePicker,
+  type UploadedImage,
+} from "@/components/community/CommunityImagePicker";
+import {
+  ListingPeriodPicker,
+  expiryText,
+} from "@/components/community/ListingPeriod";
 import {
   ChoiceChips,
   combineDateTime,
@@ -23,44 +30,61 @@ import {
 } from "@/components/community/FormField";
 import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
-import { useNoticeFormConfig } from "@/hooks/useCommunity";
+import { useMyKey, useNoticeFormConfig } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import { apiErrorMessage, noticesService } from "@/services/communityService";
 import type {
   CityRef,
+  EventFormConfig,
   EventPost,
   EventProfile,
   EventType,
   ImageRole,
+  ListingPeriodInput,
   Visibility,
 } from "@/types/community";
 
+/** Images the owner already has, as picker items. */
+const asUploaded = (images: { assetId?: string; url: string | null }[]) =>
+  images
+    .filter((i): i is { assetId: string; url: string | null } => Boolean(i.assetId))
+    .map((i) => ({ assetId: i.assetId, url: i.url }));
+
 function ProfileForm({
   profile,
+  config,
   onSaved,
 }: {
   profile: EventProfile | null;
+  config?: EventFormConfig;
   onSaved: () => void;
 }) {
   const { colors } = useTheme();
+  const nameMax = config?.profile.displayName.max ?? 80;
+  const aboutMax = config?.profile.about.max ?? 1000;
   const [displayName, setDisplayName] = useState(profile?.displayName ?? "");
   const [phone1, setPhone1] = useState(profile?.phone1 ?? "");
   const [phone2, setPhone2] = useState(profile?.phone2 ?? "");
   const [about, setAbout] = useState(profile?.about ?? "");
   const [city, setCity] = useState<CityRef | null>(profile?.city ?? null);
-  const [photo, setPhoto] = useState<string[]>(profile?.photoUrl ? [profile.photoUrl] : []);
+  const [photo, setPhoto] = useState<UploadedImage[]>(
+    profile?.photoMediaId ? [{ assetId: profile.photoMediaId, url: profile.photoUrl }] : []
+  );
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
     setBusy(true);
+    const photoId = photo[0]?.assetId ?? null;
     try {
       await noticesService.saveProfile({
         displayName: displayName.trim(),
-        phone1: phone1.trim() || undefined,
-        phone2: phone2.trim() || undefined,
-        about: about.trim() || undefined,
-        cityId: city?.id,
-        photoUrl: photo[0],
+        // null clears an optional field on the server.
+        phone1: phone1.trim() || null,
+        phone2: phone2.trim() || null,
+        about: about.trim() || null,
+        cityId: city?.id ?? null,
+        // Only send the photo when it changed.
+        ...(photoId !== (profile?.photoMediaId ?? null) ? { photoAssetId: photoId } : {}),
       });
       toast.success("Profile saved");
       onSaved();
@@ -80,41 +104,49 @@ function ProfileForm({
         This name appears on your notices, e.g. &quot;The Mensah Family&quot;. Your
         account details stay private.
       </Text>
-      <FormField label="Family or organiser name" value={displayName} onChangeText={setDisplayName} maxLength={80} />
-      <FormField label="Contact phone (optional)" hint="Shown on your notices" value={phone1} onChangeText={setPhone1} keyboardType="phone-pad" />
+      <FormField label="Family or organiser name" value={displayName} onChangeText={setDisplayName} maxLength={nameMax} />
+      <FormField
+        label="Contact phone (optional)"
+        hint="Hidden until a logged-in visitor taps to see it"
+        value={phone1}
+        onChangeText={setPhone1}
+        keyboardType="phone-pad"
+      />
       <FormField label="Second phone (optional)" value={phone2} onChangeText={setPhone2} keyboardType="phone-pad" />
       <CityPickerField value={city} onChange={setCity} />
-      <FormField label="About (optional)" value={about} onChangeText={setAbout} multiline maxLength={1000} />
+      <FormField label="About (optional)" value={about} onChangeText={setAbout} multiline maxLength={aboutMax} />
       <FieldLabel>Photo (optional)</FieldLabel>
-      <AdImageUploader maxImages={1} initialImages={photo} onImagesUploaded={setPhoto} />
+      <CommunityImagePicker images={photo} onChange={setPhoto} max={1} />
       <SubmitButton label="Continue" busy={busy} onPress={save} />
     </View>
   );
 }
 
-
-function NoticeForm({ existing }: { existing: EventPost | null }) {
+function NoticeForm({
+  existing,
+  config,
+}: {
+  existing: EventPost | null;
+  config?: EventFormConfig;
+}) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const config = useQuery({
-    queryKey: ["community", "notices", "form-config"],
-    queryFn: noticesService.formConfig,
-    staleTime: 5 * 60_000,
-  });
   const pick = (role: ImageRole) =>
-    existing?.images.filter((i) => i.role === role).map((i) => i.url) ?? [];
+    asUploaded(existing?.images.filter((i) => i.role === role) ?? []);
+  const roleMax = (role: ImageRole, fallback: number) =>
+    config?.imageRoles.find((r) => r.value === role)?.max ?? fallback;
   const existingAt = existing?.eventAt ? new Date(existing.eventAt) : null;
 
   const [eventType, setEventType] = useState<EventType>(
-    existing?.eventType ?? config.data?.eventTypes[0]?.value ?? "FUNERAL"
+    existing?.eventType ?? config?.eventTypes[0]?.value ?? "FUNERAL"
   );
   // Types are admin-managed. Keep the post's current type selectable even if
   // admins have since switched it off.
   const typeOptions = [
-    ...(existing && !config.data?.eventTypes.some((t) => t.value === existing.eventType)
+    ...(existing && !config?.eventTypes.some((t) => t.value === existing.eventType)
       ? [{ value: existing.eventType, label: existing.eventTypeLabel ?? existing.eventType }]
       : []),
-    ...(config.data?.eventTypes ?? []).map((t) => ({ value: t.value, label: t.label })),
+    ...(config?.eventTypes ?? []).map((t) => ({ value: t.value, label: t.label })),
   ];
   const [title, setTitle] = useState(existing?.title ?? "");
   const [body, setBody] = useState(existing?.body ?? "");
@@ -127,22 +159,27 @@ function NoticeForm({ existing }: { existing: EventPost | null }) {
   const [venue, setVenue] = useState(existing?.venue ?? "");
   const [city, setCity] = useState<CityRef | null>(existing?.city ?? null);
   const [visibility, setVisibility] = useState<Visibility>(
-    existing?.visibility ?? config.data?.visibility.default ?? "PUBLIC"
+    existing?.visibility ?? config?.visibility.default ?? "PUBLIC"
   );
-  const [deceased, setDeceased] = useState<string[]>(pick("DECEASED_PHOTO"));
-  const [poster, setPoster] = useState<string[]>(pick("POSTER"));
-  const [gallery, setGallery] = useState<string[]>(pick("GALLERY"));
+  const [listing, setListing] = useState<ListingPeriodInput>({
+    listingDays: config?.listing.defaultDays ?? 30,
+  });
+  const [deceased, setDeceased] = useState<UploadedImage[]>(pick("DECEASED_PHOTO"));
+  const [poster, setPoster] = useState<UploadedImage[]>(pick("POSTER"));
+  const [gallery, setGallery] = useState<UploadedImage[]>(pick("GALLERY"));
   const [busy, setBusy] = useState(false);
 
   const roles =
-    config.data?.eventTypes.find((t) => t.value === eventType)?.imageRoles ??
+    config?.eventTypes.find((t) => t.value === eventType)?.imageRoles ??
     existing?.images.map((i) => i.role) ??
     ["POSTER", "GALLERY"];
-  const allowsDeceased = roles.includes("DECEASED_PHOTO");
+  const allows = (r: ImageRole) => roles.includes(r);
 
   const save = async () => {
     setBusy(true);
-    const input = {
+    const as = (role: ImageRole, list: UploadedImage[]) =>
+      (allows(role) ? list : []).map((i) => ({ role, assetId: i.assetId }));
+    const fields = {
       eventType,
       title: title.trim(),
       body: body.trim(),
@@ -151,15 +188,15 @@ function NoticeForm({ existing }: { existing: EventPost | null }) {
       cityId: city?.id,
       visibility,
       images: [
-        ...(allowsDeceased ? deceased : []).map((url) => ({ role: "DECEASED_PHOTO" as const, url })),
-        ...poster.map((url) => ({ role: "POSTER" as const, url })),
-        ...gallery.map((url) => ({ role: "GALLERY" as const, url })),
+        ...as("DECEASED_PHOTO", deceased),
+        ...as("POSTER", poster),
+        ...as("GALLERY", gallery),
       ],
     };
     try {
       const saved = existing
-        ? await noticesService.update(existing.id, input)
-        : await noticesService.create(input);
+        ? await noticesService.update(existing.id, fields)
+        : await noticesService.create({ ...fields, ...listing });
       queryClient.invalidateQueries({ queryKey: ["community"] });
       toast.success(existing ? "Notice updated" : "Notice posted");
       router.replace({ pathname: "/community/notices/[id]", params: { id: saved.id } });
@@ -173,38 +210,72 @@ function NoticeForm({ existing }: { existing: EventPost | null }) {
     <View>
       <FieldLabel>Type of notice</FieldLabel>
       <ChoiceChips options={typeOptions} value={eventType} onChange={setEventType} />
-      <FormField label="Title" hint="e.g. Funeral of the late Kofi Mensah" value={title} onChangeText={setTitle} maxLength={120} />
-      <FormField label="Notice" hint="Programme, family details, anything people should know" value={body} onChangeText={setBody} multiline maxLength={5000} />
+      <FormField
+        label="Title"
+        hint="e.g. Funeral of the late Kofi Mensah"
+        value={title}
+        onChangeText={setTitle}
+        maxLength={config?.fields.title.max ?? 120}
+      />
+      <FormField
+        label="Notice"
+        hint="Programme, family details, anything people should know"
+        value={body}
+        onChangeText={setBody}
+        multiline
+        maxLength={config?.fields.body.max ?? 5000}
+      />
       <DateField label="Date (optional)" value={date} onChange={setDate} />
       {date && (
         <FormField label="Time (optional)" hint="24-hour, e.g. 09:30" value={time} onChangeText={setTime} keyboardType="numbers-and-punctuation" maxLength={5} />
       )}
-      <FormField label="Venue (optional)" value={venue} onChangeText={setVenue} maxLength={200} />
+      <FormField
+        label="Venue (optional)"
+        value={venue}
+        onChangeText={setVenue}
+        maxLength={config?.fields.venue.max ?? 200}
+      />
       <CityPickerField value={city} onChange={setCity} />
 
-      {allowsDeceased && (
+      {allows("DECEASED_PHOTO") && (
         <>
           <FieldLabel>Photo of the deceased (optional)</FieldLabel>
-          <AdImageUploader maxImages={1} initialImages={deceased} onImagesUploaded={setDeceased} />
+          <CommunityImagePicker images={deceased} onChange={setDeceased} max={roleMax("DECEASED_PHOTO", 1)} />
         </>
       )}
-      <FieldLabel>Funeral poster / obituary image (optional)</FieldLabel>
-      <AdImageUploader maxImages={1} initialImages={poster} onImagesUploaded={setPoster} />
-      <FieldLabel>More photos (optional, up to 8)</FieldLabel>
-      <AdImageUploader maxImages={8} initialImages={gallery} onImagesUploaded={setGallery} />
+      {allows("POSTER") && (
+        <>
+          <FieldLabel>Poster / obituary image (optional)</FieldLabel>
+          <CommunityImagePicker images={poster} onChange={setPoster} max={roleMax("POSTER", 1)} />
+        </>
+      )}
+      {allows("GALLERY") && (
+        <>
+          <FieldLabel>{`More photos (optional, up to ${roleMax("GALLERY", 8)})`}</FieldLabel>
+          <CommunityImagePicker images={gallery} onChange={setGallery} max={roleMax("GALLERY", 8)} />
+        </>
+      )}
 
       <FieldLabel>Who can see it</FieldLabel>
       <ChoiceChips
-        options={[
+        options={(config?.visibility.options ?? [
           { value: "PUBLIC" as Visibility, label: "Everyone" },
           { value: "UNLISTED" as Visibility, label: "Only people with the link" },
-        ]}
+        ]).map((o) => ({ value: o.value, label: o.label }))}
         value={visibility}
         onChange={setVisibility}
       />
-      <Text style={{ color: colors.textGray, fontSize: 12, marginBottom: 8 }}>
+      <Text style={{ color: colors.textGray, fontSize: 12, marginBottom: 16 }}>
         Link-only notices are not listed and need a logged-in account to open.
       </Text>
+      {existing ? (
+        <Text style={{ color: colors.textGray, marginBottom: 16 }}>
+          {expiryText(existing.expiresAt)}. To keep it up for longer, use Renew
+          in My community posts.
+        </Text>
+      ) : (
+        <ListingPeriodPicker value={listing} onChange={setListing} rules={config?.listing} />
+      )}
       <SubmitButton label={existing ? "Save changes" : "Post notice"} busy={busy} onPress={save} />
     </View>
   );
@@ -214,18 +285,21 @@ function Flow({ readOnly }: { readOnly: boolean }) {
   const { colors } = useTheme();
   const { edit, profile: editProfile } = useLocalSearchParams<{ edit?: string; profile?: string }>();
   const { isAuthenticated } = useAuth();
+  const myKey = useMyKey();
   const [profileDone, setProfileDone] = useState(false);
-  // Types are admin-managed; wait for them so the form starts on a real one.
-  const typeConfig = useNoticeFormConfig();
+  // Types and limits come from the server; wait for them.
+  const config = useNoticeFormConfig();
   const profile = useQuery({
-    queryKey: ["community", "my-notice-profile"],
+    queryKey: [...myKey, "notice-profile"],
     queryFn: noticesService.myProfile,
     enabled: isAuthenticated,
   });
-  const mine = useQuery({
-    queryKey: ["community", "my-notices"],
-    queryFn: noticesService.mine,
+  // Owner-only fetch by id, so any of my notices can be edited.
+  const existing = useQuery({
+    queryKey: [...myKey, "notice", edit],
+    queryFn: () => noticesService.getMine(edit as string),
     enabled: isAuthenticated && Boolean(edit),
+    retry: false,
   });
 
   if (readOnly) return <Text style={{ color: colors.text }}>Posting is paused at the moment.</Text>;
@@ -236,7 +310,7 @@ function Flow({ readOnly }: { readOnly: boolean }) {
       </Text>
     );
   }
-  if (profile.isLoading || typeConfig.isLoading || (edit && mine.isLoading)) {
+  if (profile.isLoading || config.isLoading || (edit && existing.isLoading)) {
     return <ActivityIndicator color={colors.primary} />;
   }
   if (profile.data?.status === "SUSPENDED") {
@@ -246,6 +320,7 @@ function Flow({ readOnly }: { readOnly: boolean }) {
     return (
       <ProfileForm
         profile={profile.data ?? null}
+        config={config.data}
         onSaved={() => {
           setProfileDone(true);
           profile.refetch();
@@ -254,9 +329,14 @@ function Flow({ readOnly }: { readOnly: boolean }) {
       />
     );
   }
-  const existing = edit ? (mine.data?.items.find((p) => p.id === edit) ?? null) : null;
-  if (edit && !existing) return <Text style={{ color: colors.text }}>Notice not found.</Text>;
-  return <NoticeForm key={existing?.id ?? "new"} existing={existing} />;
+  if (edit && !existing.data) return <Text style={{ color: colors.text }}>Notice not found.</Text>;
+  return (
+    <NoticeForm
+      key={existing.data?.id ?? "new"}
+      existing={existing.data ?? null}
+      config={config.data}
+    />
+  );
 }
 
 export default function PostNoticeScreen() {

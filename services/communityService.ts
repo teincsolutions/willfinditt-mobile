@@ -1,5 +1,6 @@
 import api from "./api";
 import type {
+  CommunityImage,
   CursorPage,
   EventFormConfig,
   EventPost,
@@ -7,6 +8,7 @@ import type {
   EventProfile,
   EventProfileInput,
   EventType,
+  ListingPeriodInput,
   LostFoundFormConfig,
   LostFoundInput,
   LostFoundKind,
@@ -19,7 +21,33 @@ const V1 = "/api/v1";
 export const communityService = {
   sections: async (): Promise<SectionFlag[]> =>
     (await api.get(`${V1}/feature-flags`)).data.data,
+
+  /**
+   * Uploads one photo to the private community store. The server re-encodes
+   * it (removing location and camera data); posts refer to it by assetId.
+   * One photo per request, so the number of photos is set by the form only.
+   */
+  uploadImage: async (photo: {
+    uri: string;
+    mimeType?: string | null;
+    fileName?: string | null;
+  }): Promise<Required<CommunityImage>> => {
+    const form = new FormData();
+    form.append("file", {
+      uri: photo.uri,
+      type: photo.mimeType || "image/jpeg",
+      name: photo.fileName || `photo-${Date.now()}.jpg`,
+    } as unknown as Blob);
+    const res = await api.post(`${V1}/community/media`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    const { assetId, url } = res.data.data;
+    return { assetId, url };
+  },
 };
+
+type EditableEvent = Partial<Omit<EventPostInput, keyof ListingPeriodInput>>;
+type EditableLostFound = Partial<Omit<LostFoundInput, keyof ListingPeriodInput>>;
 
 export const noticesService = {
   formConfig: async (): Promise<EventFormConfig> =>
@@ -27,6 +55,7 @@ export const noticesService = {
   list: async (params: {
     eventType?: EventType;
     profile?: string;
+    city?: string;
     cursor?: string;
   }): Promise<CursorPage<EventPost>> =>
     (await api.get(`${V1}/event-notices/posts`, { params })).data,
@@ -34,19 +63,29 @@ export const noticesService = {
     (await api.get(`${V1}/event-notices/posts/${id}`)).data.data,
   profile: async (id: string): Promise<EventProfile> =>
     (await api.get(`${V1}/event-notices/profiles/${id}`)).data.data,
+  /** Explicit tap to see a family's numbers (signed-in, limited, logged). */
+  revealProfilePhones: async (id: string): Promise<string[]> =>
+    (await api.post(`${V1}/event-notices/profiles/${id}/phones`)).data.data
+      .phones,
   myProfile: async (): Promise<EventProfile | null> =>
     (await api.get(`${V1}/event-notices/profile/me`)).data.data,
   saveProfile: async (input: EventProfileInput): Promise<EventProfile> =>
     (await api.post(`${V1}/event-notices/profile/me`, input)).data.data,
-  mine: async (): Promise<CursorPage<EventPost>> =>
-    (await api.get(`${V1}/event-notices/posts/mine`)).data,
+  mine: async (cursor?: string): Promise<CursorPage<EventPost>> =>
+    (await api.get(`${V1}/event-notices/posts/mine`, { params: { cursor } }))
+      .data,
+  /** One of my notices, any status, with asset ids (for editing). */
+  getMine: async (id: string): Promise<EventPost> =>
+    (await api.get(`${V1}/event-notices/posts/mine/${id}`)).data.data,
   create: async (input: EventPostInput): Promise<EventPost> =>
     (await api.post(`${V1}/event-notices/posts`, input)).data.data,
-  update: async (
-    id: string,
-    input: Partial<EventPostInput>
-  ): Promise<EventPost> =>
+  update: async (id: string, input: EditableEvent): Promise<EventPost> =>
     (await api.patch(`${V1}/event-notices/posts/${id}`, input)).data.data,
+  renew: async (id: string, input: ListingPeriodInput): Promise<EventPost> =>
+    (await api.post(`${V1}/event-notices/posts/${id}/renew`, input)).data.data,
+  remove: async (id: string): Promise<void> => {
+    await api.delete(`${V1}/event-notices/posts/${id}`);
+  },
   chat: async (id: string): Promise<{ chatId: string }> =>
     (await api.post(`${V1}/event-notices/posts/${id}/chat`)).data.data,
 };
@@ -57,22 +96,28 @@ export const lostFoundService = {
   list: async (params: {
     kind?: LostFoundKind;
     category?: string;
+    city?: string;
     cursor?: string;
   }): Promise<CursorPage<LostFoundPost>> =>
     (await api.get(`${V1}/lost-found/posts`, { params })).data,
   get: async (id: string): Promise<LostFoundPost> =>
     (await api.get(`${V1}/lost-found/posts/${id}`)).data.data,
-  mine: async (): Promise<CursorPage<LostFoundPost>> =>
-    (await api.get(`${V1}/lost-found/posts/mine`)).data,
+  mine: async (cursor?: string): Promise<CursorPage<LostFoundPost>> =>
+    (await api.get(`${V1}/lost-found/posts/mine`, { params: { cursor } })).data,
+  /** One of my posts, any status, with asset ids (for editing). */
+  getMine: async (id: string): Promise<LostFoundPost> =>
+    (await api.get(`${V1}/lost-found/posts/mine/${id}`)).data.data,
   create: async (input: LostFoundInput): Promise<LostFoundPost> =>
     (await api.post(`${V1}/lost-found/posts`, input)).data.data,
-  update: async (
-    id: string,
-    input: Partial<LostFoundInput>
-  ): Promise<LostFoundPost> =>
+  update: async (id: string, input: EditableLostFound): Promise<LostFoundPost> =>
     (await api.patch(`${V1}/lost-found/posts/${id}`, input)).data.data,
   resolve: async (id: string): Promise<LostFoundPost> =>
     (await api.post(`${V1}/lost-found/posts/${id}/resolve`)).data.data,
+  renew: async (id: string, input: ListingPeriodInput): Promise<LostFoundPost> =>
+    (await api.post(`${V1}/lost-found/posts/${id}/renew`, input)).data.data,
+  remove: async (id: string): Promise<void> => {
+    await api.delete(`${V1}/lost-found/posts/${id}`);
+  },
   revealPhone: async (id: string): Promise<string> =>
     (await api.post(`${V1}/lost-found/posts/${id}/phone`)).data.data.phone,
   chat: async (id: string): Promise<{ chatId: string }> =>

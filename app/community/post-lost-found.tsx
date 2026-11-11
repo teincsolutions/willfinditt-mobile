@@ -10,10 +10,17 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner-native";
-import AdImageUploader from "@/components/ads/AdImageUploader";
 import { SectionGate } from "@/components/community/SectionGate";
 import { CityPickerField } from "@/components/community/CityPickerField";
 import { DateField } from "@/components/community/DateField";
+import {
+  CommunityImagePicker,
+  type UploadedImage,
+} from "@/components/community/CommunityImagePicker";
+import {
+  ListingPeriodPicker,
+  expiryText,
+} from "@/components/community/ListingPeriod";
 import {
   ChoiceChips,
   FieldLabel,
@@ -24,13 +31,32 @@ import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { apiErrorMessage, lostFoundService } from "@/services/communityService";
-import { useLostFoundFormConfig } from "@/hooks/useCommunity";
-import type { CityRef, LostFoundKind, LostFoundPost } from "@/types/community";
+import { useLostFoundFormConfig, useMyKey } from "@/hooks/useCommunity";
+import type {
+  CityRef,
+  ListingPeriodInput,
+  LostFoundFormConfig,
+  LostFoundKind,
+  LostFoundPost,
+} from "@/types/community";
 
-function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
+function LostFoundForm({
+  existing,
+  config,
+}: {
+  existing: LostFoundPost | null;
+  config?: LostFoundFormConfig;
+}) {
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const rules = {
+    title: config?.fields.title ?? { required: true, min: 3, max: 120 },
+    body: config?.fields.body ?? { required: true, min: 10, max: 3000 },
+    place: config?.fields.place ?? { required: false, max: 200 },
+    posterName: config?.fields.posterName ?? { required: true, min: 2, max: 40 },
+    images: config?.fields.images ?? { required: false, max: 6 },
+  };
   const [kind, setKind] = useState<LostFoundKind>(existing?.kind ?? "LOST");
-  const { data: config } = useLostFoundFormConfig();
   const [category, setCategory] = useState(existing?.category ?? "ITEM");
   const categoryOptions = [
     ...(existing && !config?.categories.some((c) => c.value === existing.category)
@@ -46,13 +72,27 @@ function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
   );
   const [city, setCity] = useState<CityRef | null>(existing?.city ?? null);
   const [phone, setPhone] = useState(existing?.phone ?? "");
-  const [posterName, setPosterName] = useState(existing?.posterName ?? "");
-  const [images, setImages] = useState<string[]>(existing?.images.map((i) => i.url) ?? []);
+  // Older posts may show the neutral name; ask for a real choice on edit.
+  const [posterName, setPosterName] = useState(
+    existing?.posterName === "Willfinditt user" ? "" : (existing?.posterName ?? "")
+  );
+  const [images, setImages] = useState<UploadedImage[]>(
+    (existing?.images ?? [])
+      .filter((i): i is typeof i & { assetId: string } => Boolean(i.assetId))
+      .map((i) => ({ assetId: i.assetId, url: i.url }))
+  );
+  const [listing, setListing] = useState<ListingPeriodInput>({
+    listingDays: config?.listing.defaultDays ?? 30,
+  });
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
+    if (posterName.trim().length < (rules.posterName.min ?? 2)) {
+      toast.error("Enter a name to show (a nickname is fine).");
+      return;
+    }
     setBusy(true);
-    const input = {
+    const fields = {
       kind,
       category,
       title: title.trim(),
@@ -61,13 +101,13 @@ function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
       happenedAt: date ? date.toISOString() : undefined,
       cityId: city?.id,
       phone: phone.trim() || undefined,
-      posterName: posterName.trim() || undefined,
-      images,
+      posterName: posterName.trim(),
+      images: images.map((i) => i.assetId),
     };
     try {
       const saved = existing
-        ? await lostFoundService.update(existing.id, input)
-        : await lostFoundService.create(input);
+        ? await lostFoundService.update(existing.id, fields)
+        : await lostFoundService.create({ ...fields, ...listing });
       queryClient.invalidateQueries({ queryKey: ["community"] });
       toast.success(existing ? "Post updated" : "Posted");
       router.replace({ pathname: "/community/lost-found/[id]", params: { id: saved.id } });
@@ -93,7 +133,13 @@ function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
           <ChoiceChips options={categoryOptions} value={category} onChange={setCategory} />
         </>
       )}
-      <FormField label="Title" hint="e.g. Black wallet lost at Kaneshie" value={title} onChangeText={setTitle} maxLength={120} />
+      <FormField
+        label="Title"
+        hint="e.g. Black wallet lost at Kaneshie"
+        value={title}
+        onChangeText={setTitle}
+        maxLength={rules.title.max}
+      />
       <FormField
         label="Details"
         hint={
@@ -104,15 +150,40 @@ function LostFoundForm({ existing }: { existing: LostFoundPost | null }) {
         value={body}
         onChangeText={setBody}
         multiline
-        maxLength={3000}
+        maxLength={rules.body.max}
       />
-      <FormField label="Where (optional)" value={place} onChangeText={setPlace} maxLength={200} />
+      <FormField
+        label="Where (optional)"
+        value={place}
+        onChangeText={setPlace}
+        maxLength={rules.place.max}
+      />
       <DateField label="When (optional)" value={date} onChange={setDate} maximumDate={new Date()} />
       <CityPickerField value={city} onChange={setCity} />
-      <FormField label="Phone (optional)" hint="Hidden. Logged-in people tap to see it." value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-      <FormField label="Name to show (optional)" hint="Defaults to your first name" value={posterName} onChangeText={setPosterName} maxLength={40} />
-      <FieldLabel>Photos (optional, up to 6)</FieldLabel>
-      <AdImageUploader maxImages={6} initialImages={images} onImagesUploaded={setImages} />
+      <FormField
+        label="Phone (optional)"
+        hint="Hidden. Logged-in people tap to see it."
+        value={phone}
+        onChangeText={setPhone}
+        keyboardType="phone-pad"
+      />
+      <FormField
+        label="Name to show"
+        hint="Shown on the post and in messages. A nickname is fine."
+        value={posterName}
+        onChangeText={setPosterName}
+        maxLength={rules.posterName.max}
+      />
+      <FieldLabel>{`Photos (optional, up to ${rules.images.max ?? 6})`}</FieldLabel>
+      <CommunityImagePicker images={images} onChange={setImages} max={rules.images.max ?? 6} />
+      {existing ? (
+        <Text style={{ color: colors.textGray, marginBottom: 16 }}>
+          {expiryText(existing.expiresAt)}. To keep it up for longer, use Renew
+          in My community posts.
+        </Text>
+      ) : (
+        <ListingPeriodPicker value={listing} onChange={setListing} rules={config?.listing} />
+      )}
       <SubmitButton label={existing ? "Save changes" : "Post"} busy={busy} onPress={save} />
     </View>
   );
@@ -122,10 +193,15 @@ function Flow({ readOnly }: { readOnly: boolean }) {
   const { colors } = useTheme();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   const { isAuthenticated } = useAuth();
-  const mine = useQuery({
-    queryKey: ["community", "my-lost-found"],
-    queryFn: lostFoundService.mine,
+  const myKey = useMyKey();
+  const config = useLostFoundFormConfig();
+  // Owner-only fetch by id, so any of my posts can be edited (not just
+  // the first page of my list).
+  const existing = useQuery({
+    queryKey: [...myKey, "lost-found", edit],
+    queryFn: () => lostFoundService.getMine(edit as string),
     enabled: isAuthenticated && Boolean(edit),
+    retry: false,
   });
 
   if (readOnly) return <Text style={{ color: colors.text }}>Posting is paused at the moment.</Text>;
@@ -136,10 +212,17 @@ function Flow({ readOnly }: { readOnly: boolean }) {
       </Text>
     );
   }
-  if (edit && mine.isLoading) return <ActivityIndicator color={colors.primary} />;
-  const existing = edit ? (mine.data?.items.find((p) => p.id === edit) ?? null) : null;
-  if (edit && !existing) return <Text style={{ color: colors.text }}>Post not found.</Text>;
-  return <LostFoundForm key={existing?.id ?? "new"} existing={existing} />;
+  if (config.isLoading || (edit && existing.isLoading)) {
+    return <ActivityIndicator color={colors.primary} />;
+  }
+  if (edit && !existing.data) return <Text style={{ color: colors.text }}>Post not found.</Text>;
+  return (
+    <LostFoundForm
+      key={existing.data?.id ?? "new"}
+      existing={existing.data ?? null}
+      config={config.data}
+    />
+  );
 }
 
 export default function PostLostFoundScreen() {

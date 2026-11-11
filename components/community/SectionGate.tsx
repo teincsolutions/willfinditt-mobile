@@ -9,6 +9,7 @@ import type { SectionKey } from "@/types/community";
  * Renders a community screen according to its section state (plan v3,
  * section 13): OFF -> not available, SHUTDOWN -> maintenance message,
  * READ_ONLY -> banner and `readOnly` for disabling post/edit controls.
+ * If the flags cannot be loaded it offers a retry (not "not available").
  */
 export function SectionGate({
   section,
@@ -18,7 +19,27 @@ export function SectionGate({
   children: (ctx: { readOnly: boolean }) => ReactNode;
 }) {
   const { colors } = useTheme();
-  const { isLoading, state, bannerMessage } = useSection(section);
+  const { isLoading, isError, refetch, state, bannerMessage } =
+    useSection(section);
+
+  if (isError) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <Text style={[styles.title, { color: colors.text }]}>
+          Could not load this page
+        </Text>
+        <Text style={[styles.text, { color: colors.textGray }]}>
+          Please check your connection and try again.
+        </Text>
+        <Text
+          style={[styles.link, { color: colors.primary }]}
+          onPress={() => refetch()}
+        >
+          Try again
+        </Text>
+      </View>
+    );
+  }
 
   if (isLoading) {
     return (

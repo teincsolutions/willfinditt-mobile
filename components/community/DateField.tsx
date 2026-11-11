@@ -14,11 +14,16 @@ export function DateField({
   value,
   onChange,
   maximumDate,
+  minimumDate,
+  clearable = true,
 }: {
   label: string;
   value: Date | null;
   onChange: (d: Date | null) => void;
   maximumDate?: Date;
+  minimumDate?: Date;
+  /** Show "Clear" (off for required dates). */
+  clearable?: boolean;
 }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
@@ -38,7 +43,7 @@ export function DateField({
             {value ? format(value, "EEE d MMM yyyy") : "Choose a date"}
           </Text>
         </Pressable>
-        {value && (
+        {value && clearable && (
           <Text
             style={{ color: colors.primary, fontWeight: "700" }}
             onPress={() => onChange(null)}
@@ -53,6 +58,7 @@ export function DateField({
           display={Platform.OS === "ios" ? "inline" : "default"}
           value={value ?? new Date()}
           maximumDate={maximumDate}
+          minimumDate={minimumDate}
           onChange={(event, selected) => {
             setOpen(Platform.OS === "ios");
             if (event.type === "set" && selected) onChange(selected);

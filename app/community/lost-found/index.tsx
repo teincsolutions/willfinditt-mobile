@@ -11,9 +11,10 @@ import { router } from "expo-router";
 import { SectionGate } from "@/components/community/SectionGate";
 import { LostFoundCard } from "@/components/community/CommunityCards";
 import { ChoiceChips } from "@/components/community/FormField";
+import { CityPickerField } from "@/components/community/CityPickerField";
 import { useLostFound, useLostFoundFormConfig } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
-import type { LostFoundKind } from "@/types/community";
+import type { CityRef, LostFoundKind } from "@/types/community";
 
 const KINDS: { value: LostFoundKind | "ALL"; label: string }[] = [
   { value: "ALL", label: "All" },
@@ -31,9 +32,11 @@ function LostFoundList({ readOnly }: { readOnly: boolean }) {
     { value: "ALL", label: "All categories" },
     ...(config?.categories ?? []).map((c) => ({ value: c.value, label: c.label })),
   ];
+  const [city, setCity] = useState<CityRef | null>(null);
   const query = useLostFound({
     kind: kind === "ALL" ? undefined : kind,
     category: category === "ALL" ? undefined : category,
+    city: city?.id,
   });
   const posts = query.data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -71,6 +74,7 @@ function LostFoundList({ readOnly }: { readOnly: boolean }) {
           {categoryOptions.length > 2 && (
             <ChoiceChips options={categoryOptions} value={category} onChange={setCategory} />
           )}
+          <CityPickerField value={city} onChange={setCity} label="Filter by city" />
         </View>
       }
       ListEmptyComponent={

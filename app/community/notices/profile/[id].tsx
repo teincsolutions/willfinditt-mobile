@@ -1,9 +1,10 @@
-import { ActivityIndicator, FlatList, Linking, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { SectionGate } from "@/components/community/SectionGate";
 import { NoticeCard } from "@/components/community/CommunityCards";
+import { RevealPhonesButton } from "@/components/community/ContactButtons";
 import { useNotices } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import { noticesService } from "@/services/communityService";
@@ -30,7 +31,6 @@ function ProfileView() {
       </Text>
     );
   }
-  const phones = [p.phone1, p.phone2].filter(Boolean) as string[];
 
   return (
     <FlatList
@@ -70,15 +70,11 @@ function ProfileView() {
               {p.city && <Text style={{ color: colors.textGray }}>{p.city.name}</Text>}
             </View>
           </View>
-          {phones.map((ph) => (
-            <Text
-              key={ph}
-              onPress={() => Linking.openURL(`tel:${ph.replace(/[^\d+]/g, "")}`)}
-              style={{ color: colors.primary, fontWeight: "700", marginTop: 8 }}
-            >
-              Call {ph}
-            </Text>
-          ))}
+          {p.hasPhone && (
+            <View style={{ marginTop: 12 }}>
+              <RevealPhonesButton reveal={() => noticesService.revealProfilePhones(p.id)} />
+            </View>
+          )}
           {p.about ? (
             <Text style={{ color: colors.text, marginTop: 12 }}>{p.about}</Text>
           ) : null}

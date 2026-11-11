@@ -33,7 +33,7 @@ function Detail({ readOnly }: { readOnly: boolean }) {
       </Text>
     );
   }
-  const resolved = post.status === "RESOLVED";
+  const resolved = post.resolved;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }}>
@@ -53,7 +53,7 @@ function Detail({ readOnly }: { readOnly: boolean }) {
       {post.images.length > 0 && (
         <View style={styles.gallery}>
           {post.images.map((img) => (
-            <Image key={img.url} source={{ uri: img.url }} style={styles.thumb} contentFit="cover" />
+            <Image key={img.sortOrder} source={{ uri: img.url ?? undefined }} style={styles.thumb} contentFit="cover" />
           ))}
         </View>
       )}

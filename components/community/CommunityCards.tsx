@@ -10,7 +10,8 @@ export const noticeTypeLabel = (post: EventPost) =>
   post.eventTypeLabel ?? post.eventType;
 
 export function noticeCover(post: EventPost): string | undefined {
-  const by = (role: string) => post.images.find((i) => i.role === role)?.url;
+  const by = (role: string) =>
+    post.images.find((i) => i.role === role)?.url ?? undefined;
   return by("DECEASED_PHOTO") ?? by("POSTER") ?? by("GALLERY");
 }
 
@@ -79,7 +80,7 @@ export function KindBadge({ kind }: { kind: LostFoundPost["kind"] }) {
 
 export function LostFoundCard({ post }: { post: LostFoundPost }) {
   const { colors } = useTheme();
-  const cover = post.images[0]?.url;
+  const cover = post.images[0]?.url ?? undefined;
   return (
     <Pressable
       onPress={() =>

@@ -55,13 +55,13 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
         <View style={styles.row}>
           {deceased && (
             <View style={{ flex: 1 }}>
-              <Image source={{ uri: deceased.url }} style={styles.photo} contentFit="cover" />
+              <Image source={{ uri: deceased.url ?? undefined }} style={styles.photo} contentFit="cover" />
               <Text style={[styles.caption, { color: colors.textGray }]}>In loving memory</Text>
             </View>
           )}
           {poster && (
             <View style={{ flex: 1 }}>
-              <Image source={{ uri: poster.url }} style={styles.photo} contentFit="contain" />
+              <Image source={{ uri: poster.url ?? undefined }} style={styles.photo} contentFit="contain" />
               <Text style={[styles.caption, { color: colors.textGray }]}>
                 Poster / obituary
               </Text>
@@ -92,7 +92,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
       {gallery.length > 0 && (
         <View style={styles.gallery}>
           {gallery.map((g) => (
-            <Image key={g.url} source={{ uri: g.url }} style={styles.thumb} contentFit="cover" />
+            <Image key={g.sortOrder} source={{ uri: g.url ?? undefined }} style={styles.thumb} contentFit="cover" />
           ))}
         </View>
       )}

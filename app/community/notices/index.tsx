@@ -11,10 +11,10 @@ import { router } from "expo-router";
 import { SectionGate } from "@/components/community/SectionGate";
 import { NoticeCard } from "@/components/community/CommunityCards";
 import { ChoiceChips } from "@/components/community/FormField";
+import { CityPickerField } from "@/components/community/CityPickerField";
 import { useNoticeFormConfig, useNotices } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
-import type { EventType } from "@/types/community";
-
+import type { CityRef, EventType } from "@/types/community";
 
 function NoticesList({ readOnly }: { readOnly: boolean }) {
   const { colors } = useTheme();
@@ -25,7 +25,11 @@ function NoticesList({ readOnly }: { readOnly: boolean }) {
     { value: "ALL", label: "All" },
     ...(config?.eventTypes ?? []).map((t) => ({ value: t.value, label: t.label })),
   ];
-  const query = useNotices({ eventType: type === "ALL" ? undefined : type });
+  const [city, setCity] = useState<CityRef | null>(null);
+  const query = useNotices({
+    eventType: type === "ALL" ? undefined : type,
+    city: city?.id,
+  });
   const posts = query.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
@@ -59,6 +63,7 @@ function NoticesList({ readOnly }: { readOnly: boolean }) {
             </Pressable>
           )}
           <ChoiceChips options={FILTERS} value={type} onChange={setType} />
+          <CityPickerField value={city} onChange={setCity} label="Filter by city" />
         </View>
       }
       ListEmptyComponent={
