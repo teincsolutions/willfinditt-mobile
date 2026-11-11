@@ -5,7 +5,6 @@ import { BackButton } from "@/components/ui/BackButton";
 export default function CommunityLayout() {
   return (
     <Stack>
-      <Stack.Screen name="index" options={{ title: "Community" }} />
       <Stack.Screen
         name="post"
         options={{ title: "Sell or post", headerLeft: () => <BackButton /> }}
@@ -17,7 +16,6 @@ export default function CommunityLayout() {
       <Stack.Screen name="lost-found/[id]" options={{ title: "Lost & Found" }} />
       <Stack.Screen name="post-notice" options={{ title: "Post a notice" }} />
       <Stack.Screen name="post-lost-found" options={{ title: "Lost or found" }} />
-      <Stack.Screen name="profile" options={{ title: "My community" }} />
     </Stack>
   );
 }

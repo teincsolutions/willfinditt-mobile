@@ -183,7 +183,7 @@ export default function CommunityHubScreen() {
         {isAuthenticated ? (
           <Pressable
             style={styles.profilePressable}
-            onPress={() => router.push("/community/profile")}
+            onPress={() => router.push("/community-profile")}
           >
             <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
               {avatar ? (

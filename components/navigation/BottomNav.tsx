@@ -39,7 +39,7 @@ export function BottomNav() {
   const active: TabKey | null =
     path === "/"
       ? "home"
-      : path === "/community" || path === "/community/profile"
+      : path === "/community" || path === "/community-profile"
         ? "community"
         : path === "/messages"
           ? "messages"
