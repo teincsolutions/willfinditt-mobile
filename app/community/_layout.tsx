@@ -10,7 +10,7 @@ export default function CommunityLayout() {
         options={{ title: "Sell or post", headerLeft: () => <BackButton /> }}
       />
       <Stack.Screen name="notices/index" options={{ title: "Events & Notices" }} />
-      <Stack.Screen name="notices/[id]" options={{ title: "Notice" }} />
+      <Stack.Screen name="notices/[id]" options={{ headerShown: false, title: "Notice" }} />
       <Stack.Screen name="notices/profile/[id]" options={{ title: "Profile" }} />
       <Stack.Screen name="lost-found/index" options={{ title: "Lost & Found" }} />
       <Stack.Screen name="lost-found/[id]" options={{ title: "Lost & Found" }} />

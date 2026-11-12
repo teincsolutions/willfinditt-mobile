@@ -1,20 +1,41 @@
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Image } from "expo-image";
-import { router, useLocalSearchParams } from "expo-router";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { Image } from "expo-image";
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SectionGate } from "@/components/community/SectionGate";
-import { noticeTypeLabel } from "@/components/community/CommunityCards";
-import { ShareButton } from "@/components/community/ShareButton";
+import {
+  ago,
+  noticeCover,
+  noticeTypeLabel,
+} from "@/components/community/CommunityCards";
 import { ChatButton } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
 import { noticesService } from "@/services/communityService";
+import { mmkvStorage } from "@/utils/mmkvStorage";
+
+const frontendUrl =
+  process.env.EXPO_PUBLIC_FRONTEND_URL || "https://willfinditt.com";
 
 function NoticeDetail({ readOnly }: { readOnly: boolean }) {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: rawId } = useLocalSearchParams<{ id: string }>();
+  const id = String(rawId ?? "");
   const { colors } = useTheme();
   const { isAuthenticated } = useAuth();
+  const insets = useSafeAreaInsets();
+
   const query = useQuery({
     // Unlisted notices need a signed-in user, so auth is part of the key.
     queryKey: ["community", "notice", id, isAuthenticated],
@@ -22,13 +43,51 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
     retry: false,
   });
 
+  const likeKey = `community:notice:like:${id}`;
+  const saveKey = `community:notice:save:${id}`;
+  const [liked, setLiked] = useState(() => mmkvStorage.getBoolean(likeKey) ?? false);
+  const [saved, setSaved] = useState(() => mmkvStorage.getBoolean(saveKey) ?? false);
+
+  const goBack = () =>
+    router.canGoBack() ? router.back() : router.replace("/community");
+
+  const share = (title: string) => {
+    void Share.share({
+      message: `${title}\n\nView it here: ${frontendUrl}/notices/${id}`,
+    });
+  };
+
+  const toggleLike = () => {
+    const next = !liked;
+    setLiked(next);
+    mmkvStorage.setBoolean(likeKey, next);
+  };
+
+  const toggleSave = () => {
+    const next = !saved;
+    setSaved(next);
+    mmkvStorage.setBoolean(saveKey, next);
+  };
+
   if (query.isLoading) {
-    return <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
+    return (
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
   }
+
   const post = query.data;
   if (!post) {
     return (
-      <View style={{ padding: 24, alignItems: "center" }}>
+      <View style={[styles.center, { backgroundColor: colors.background }]}>
+        <View style={[styles.header, { paddingTop: insets.top + 6 }]}>
+          <Pressable onPress={goBack} style={styles.headerButton}>
+            <MaterialCommunityIcons name="chevron-left" size={28} color={colors.text} />
+          </Pressable>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>Notice</Text>
+          <View style={styles.headerButton} />
+        </View>
         <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700" }}>
           Notice not found
         </Text>
@@ -40,89 +99,242 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
     );
   }
 
-  const deceased = post.images.find((i) => i.role === "DECEASED_PHOTO");
-  const poster = post.images.find((i) => i.role === "POSTER");
-  const gallery = post.images.filter((i) => i.role === "GALLERY");
+  const cover = noticeCover(post);
+  const deceased = post.images.find((image) => image.role === "DECEASED_PHOTO");
+  const gallery = post.images.filter(
+    (image) => image.url && image.url !== cover,
+  );
+  const hasDetails = Boolean(post.eventAt || post.venue || post.city);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16 }}>
-      <Text style={{ color: colors.primary, fontWeight: "700" }}>
-        {noticeTypeLabel(post)}
-      </Text>
-      <Text style={[styles.title, { color: colors.text }]}>{post.title}</Text>
-
-      {(deceased || poster) && (
-        <View style={styles.row}>
-          {deceased && (
-            <View style={{ flex: 1 }}>
-              <Image source={{ uri: deceased.url ?? undefined }} style={styles.photo} contentFit="cover" />
-              <Text style={[styles.caption, { color: colors.textGray }]}>In loving memory</Text>
-            </View>
-          )}
-          {poster && (
-            <View style={{ flex: 1 }}>
-              <Image source={{ uri: poster.url ?? undefined }} style={styles.photo} contentFit="contain" />
-              <Text style={[styles.caption, { color: colors.textGray }]}>
-                Poster / obituary
-              </Text>
-            </View>
-          )}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top + 6,
+            backgroundColor: colors.background,
+            borderBottomColor: colors.border,
+          },
+        ]}
+      >
+        <Pressable onPress={goBack} style={styles.headerButton} hitSlop={8}>
+          <MaterialCommunityIcons name="chevron-left" size={28} color={colors.text} />
+        </Pressable>
+        <Text style={[styles.headerTitle, { color: colors.text }]}>Notice</Text>
+        <View style={styles.headerActions}>
+          <Pressable onPress={toggleSave} style={styles.headerButton} hitSlop={8}>
+            <MaterialCommunityIcons
+              name={saved ? "bookmark" : "bookmark-outline"}
+              size={23}
+              color={saved ? colors.primary : colors.text}
+            />
+          </Pressable>
+          <Pressable onPress={() => share(post.title)} style={styles.headerButton} hitSlop={8}>
+            <MaterialCommunityIcons name="dots-horizontal" size={24} color={colors.text} />
+          </Pressable>
         </View>
-      )}
-
-      <View style={[styles.box, { borderColor: colors.border }]}>
-        {post.eventAt && (
-          <Text style={{ color: colors.text }}>
-            <Text style={{ fontWeight: "700" }}>When: </Text>
-            {format(new Date(post.eventAt), "EEEE d MMMM yyyy, h:mm a")}
-          </Text>
-        )}
-        {(post.venue || post.city) && (
-          <Text style={{ color: colors.text, marginTop: 4 }}>
-            <Text style={{ fontWeight: "700" }}>Where: </Text>
-            {[post.venue, post.city?.name].filter(Boolean).join(", ")}
-          </Text>
-        )}
       </View>
 
-      <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22, marginBottom: 16 }}>
-        {post.body}
-      </Text>
-
-      {gallery.length > 0 && (
-        <View style={styles.gallery}>
-          {gallery.map((g) => (
-            <Image key={g.sortOrder} source={{ uri: g.url ?? undefined }} style={styles.thumb} contentFit="cover" />
-          ))}
-        </View>
-      )}
-
-      <Pressable
-        onPress={() =>
-          router.push({
-            pathname: "/community/notices/profile/[id]",
-            params: { id: post.profile.id },
-          })
-        }
-        style={[styles.box, { borderColor: colors.border }]}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={{ color: colors.textGray, fontSize: 12 }}>Posted by</Text>
-        <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>
-          {post.profile.displayName}
-        </Text>
-      </Pressable>
+        <View style={[styles.categoryPill, { backgroundColor: colors.primaryLight }]}>
+          <MaterialCommunityIcons name="pencil" size={14} color={colors.primary} />
+          <Text style={[styles.categoryText, { color: colors.primary }]}>
+            {noticeTypeLabel(post)}
+          </Text>
+        </View>
 
-      <ChatButton
-        startChat={() => noticesService.chat(post.id)}
-        disabled={readOnly}
-        label={readOnly ? "Messaging paused" : "Message the family"}
-      />
-      <ShareButton title={post.title} path={`/notices/${post.id}`} />
-      <Text style={{ color: colors.textLightGray, fontSize: 12, marginBottom: 32 }}>
-        Posted {format(new Date(post.createdAt), "d MMM yyyy")}
-        {post.visibility === "UNLISTED" ? " · Only people with the link" : ""}
-      </Text>
-    </ScrollView>
+        <Text style={[styles.title, { color: colors.text }]}>{post.title}</Text>
+
+        <View style={styles.authorRow}>
+          <View style={[styles.authorAvatar, { backgroundColor: colors.backgroundGray }]}>
+            <MaterialCommunityIcons name="account" size={17} color={colors.textGray} />
+          </View>
+          <Text style={[styles.authorName, { color: colors.text }]} numberOfLines={1}>
+            {post.profile.displayName}
+          </Text>
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <MaterialCommunityIcons
+            name="clock-outline"
+            size={15}
+            color={colors.textGray}
+          />
+          <Text style={[styles.authorTime, { color: colors.textGray }]}>
+            {ago(post.createdAt)}
+          </Text>
+        </View>
+
+        {cover ? (
+          <Image source={{ uri: cover }} style={styles.hero} contentFit="cover" />
+        ) : null}
+
+        {deceased ? (
+          <View style={[styles.memoryChip, { backgroundColor: colors.backgroundGray }]}>
+            <MaterialCommunityIcons name="candle" size={18} color={colors.textGray} />
+            <Text style={[styles.memoryText, { color: colors.textGray }]}>
+              In loving memory
+            </Text>
+          </View>
+        ) : null}
+
+        <Text style={[styles.body, { color: colors.text }]}>{post.body}</Text>
+
+        {hasDetails ? (
+          <View style={[styles.infoCard, { backgroundColor: colors.backgroundGray }]}>
+            {post.eventAt ? (
+              <View style={styles.infoRow}>
+                <MaterialCommunityIcons
+                  name="calendar-blank-outline"
+                  size={19}
+                  color={colors.primary}
+                />
+                <Text style={[styles.infoText, { color: colors.text }]}>
+                  {format(new Date(post.eventAt), "EEEE d MMMM yyyy, h:mm a")}
+                </Text>
+              </View>
+            ) : null}
+            {post.venue || post.city ? (
+              <View style={styles.infoRow}>
+                <MaterialCommunityIcons
+                  name="map-marker-outline"
+                  size={19}
+                  color={colors.primary}
+                />
+                <Text style={[styles.infoText, { color: colors.text }]}>
+                  {[post.venue, post.city?.name].filter(Boolean).join(", ")}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {gallery.length > 0 ? (
+          <View style={styles.gallery}>
+            {gallery.map((image) => (
+              <Image
+                key={`${image.role}-${image.sortOrder}`}
+                source={{ uri: image.url ?? undefined }}
+                style={styles.galleryImage}
+                contentFit="cover"
+              />
+            ))}
+          </View>
+        ) : null}
+
+        <Pressable
+          onPress={() =>
+            router.push({
+              pathname: "/community/notices/profile/[id]",
+              params: { id: post.profile.id },
+            })
+          }
+          style={[styles.authorCard, { borderColor: colors.border }]}
+        >
+          <View style={[styles.authorAvatar, { backgroundColor: colors.primaryLight }]}>
+            <MaterialCommunityIcons name="account" size={18} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.postedBy, { color: colors.textGray }]}>Posted by</Text>
+            <Text style={[styles.postedName, { color: colors.text }]} numberOfLines={1}>
+              {post.profile.displayName}
+            </Text>
+          </View>
+          <MaterialCommunityIcons name="chevron-right" size={22} color={colors.textGray} />
+        </Pressable>
+
+        <View style={styles.actions}>
+          <Pressable
+            onPress={toggleLike}
+            style={[
+              styles.actionButton,
+              {
+                borderColor: liked ? colors.primary : colors.border,
+                backgroundColor: liked ? colors.primaryLight : colors.background,
+              },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={liked ? "thumb-up" : "thumb-up-outline"}
+              size={20}
+              color={liked ? colors.primary : colors.text}
+            />
+            <Text
+              style={[
+                styles.actionText,
+                { color: liked ? colors.primary : colors.text },
+              ]}
+            >
+              Like
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => share(post.title)}
+            style={[styles.actionButton, { borderColor: colors.border }]}
+          >
+            <MaterialCommunityIcons name="share-outline" size={20} color={colors.text} />
+            <Text style={[styles.actionText, { color: colors.text }]}>Share</Text>
+          </Pressable>
+          <Pressable
+            onPress={toggleSave}
+            style={[
+              styles.actionButton,
+              {
+                borderColor: saved ? colors.primary : colors.border,
+                backgroundColor: saved ? colors.primaryLight : colors.background,
+              },
+            ]}
+          >
+            <MaterialCommunityIcons
+              name={saved ? "bookmark" : "bookmark-outline"}
+              size={19}
+              color={saved ? colors.primary : colors.text}
+            />
+            <Text
+              style={[
+                styles.actionText,
+                { color: saved ? colors.primary : colors.text },
+              ]}
+            >
+              Save
+            </Text>
+          </Pressable>
+        </View>
+
+        <Text style={[styles.footerNote, { color: colors.textLightGray }]}>
+          Posted {format(new Date(post.createdAt), "d MMM yyyy")}
+          {post.visibility === "UNLISTED" ? " · Only people with the link" : ""}
+        </Text>
+      </ScrollView>
+
+      <View
+        style={[
+          styles.chatFooter,
+          {
+            borderTopColor: colors.border,
+            backgroundColor: colors.background,
+            paddingBottom: Math.max(insets.bottom, 12),
+          },
+        ]}
+      >
+        <ChatButton
+          startChat={() => noticesService.chat(post.id)}
+          disabled={readOnly}
+          label={readOnly ? "Messaging paused" : "Message the family"}
+          icon={
+            <MaterialCommunityIcons
+              name="message-text-outline"
+              size={21}
+              color="#fff"
+            />
+          }
+          style={styles.chatButton}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -135,11 +347,104 @@ export default function NoticeScreen() {
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 22, fontWeight: "800", marginVertical: 6 },
-  row: { flexDirection: "row", gap: 12, marginVertical: 12 },
-  photo: { width: "100%", aspectRatio: 4 / 5, borderRadius: 10, backgroundColor: "#eee" },
-  caption: { fontSize: 12, marginTop: 4 },
-  box: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
-  gallery: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
-  thumb: { width: "31%", aspectRatio: 1, borderRadius: 8 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerButton: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerActions: { flexDirection: "row", alignItems: "center" },
+  headerTitle: { flex: 1, textAlign: "center", fontSize: 20, fontWeight: "800" },
+  content: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 24 },
+  categoryPill: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginBottom: 14,
+  },
+  categoryText: { fontSize: 14, fontWeight: "700" },
+  title: { fontSize: 30, fontWeight: "800", letterSpacing: -0.7, lineHeight: 36 },
+  authorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginTop: 14,
+    marginBottom: 18,
+  },
+  authorAvatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  authorName: { fontSize: 15, fontWeight: "600", flexShrink: 1 },
+  divider: { width: 1, height: 17, marginHorizontal: 4 },
+  authorTime: { fontSize: 13 },
+  hero: {
+    width: "100%",
+    aspectRatio: 1.12,
+    borderRadius: 22,
+    backgroundColor: "#F2F2F7",
+    marginBottom: 14,
+  },
+  memoryChip: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 16,
+  },
+  memoryText: { fontSize: 14, fontWeight: "600" },
+  body: { fontSize: 16, lineHeight: 25, marginBottom: 18 },
+  infoCard: { borderRadius: 18, padding: 15, gap: 11, marginBottom: 18 },
+  infoRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  infoText: { flex: 1, fontSize: 14, lineHeight: 20 },
+  gallery: { flexDirection: "row", flexWrap: "wrap", gap: 9, marginBottom: 18 },
+  galleryImage: { width: "31%", aspectRatio: 1, borderRadius: 13, backgroundColor: "#F2F2F7" },
+  authorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 13,
+    marginBottom: 18,
+  },
+  postedBy: { fontSize: 12 },
+  postedName: { fontSize: 16, fontWeight: "700", marginTop: 1 },
+  actions: { flexDirection: "row", gap: 8, marginBottom: 18 },
+  actionButton: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 13,
+    height: 47,
+  },
+  actionText: { fontSize: 14, fontWeight: "700" },
+  footerNote: { fontSize: 12, textAlign: "center", marginTop: 2 },
+  chatFooter: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingTop: 12,
+  },
+  chatButton: { marginBottom: 0, borderRadius: 14, height: 54, paddingVertical: 0 },
 });

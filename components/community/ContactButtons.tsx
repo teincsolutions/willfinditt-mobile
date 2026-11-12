@@ -1,5 +1,14 @@
-import { useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { ReactNode, useState } from "react";
+import {
+  Alert,
+  Linking,
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  ViewStyle,
+} from "react-native";
 import { router } from "expo-router";
 import { toast } from "sonner-native";
 import { useAuth } from "@/hooks/useAuth";
@@ -18,10 +27,14 @@ export function ChatButton({
   startChat,
   disabled,
   label = "Message",
+  icon,
+  style,
 }: {
   startChat: () => Promise<{ chatId: string }>;
   disabled?: boolean;
   label?: string;
+  icon?: ReactNode;
+  style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
   const { isAuthenticated } = useAuth();
@@ -45,8 +58,10 @@ export function ChatButton({
       style={[
         styles.button,
         { backgroundColor: colors.primary, opacity: disabled || busy ? 0.6 : 1 },
+        style,
       ]}
     >
+      {icon ? <View style={styles.icon}>{icon}</View> : null}
       <Text style={styles.buttonText}>{busy ? "Opening…" : label}</Text>
     </Pressable>
   );
@@ -140,8 +155,11 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
     marginBottom: 10,
   },
+  icon: { marginRight: 8 },
   outline: { borderWidth: 2, backgroundColor: "transparent" },
   buttonText: { color: "#fff", fontWeight: "700", fontSize: 15 },
 });

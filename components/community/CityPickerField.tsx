@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import SearchableSelectModal from "@/components/ui/SearchableSelectModal";
@@ -14,10 +15,12 @@ export function CityPickerField({
   value,
   onChange,
   label = "City / town (optional)",
+  variant = "default",
 }: {
   value: CityRef | null;
   onChange: (city: CityRef | null) => void;
   label?: string;
+  variant?: "default" | "card";
 }) {
   const { colors } = useTheme();
   const { data: countries } = useCountries();
@@ -29,26 +32,76 @@ export function CityPickerField({
   const { data: cities } = useCitiesByState(stateId);
 
   return (
-    <View style={{ marginBottom: 16 }}>
-      <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
-      <View style={styles.row}>
+    <View style={{ marginBottom: variant === "card" ? 12 : 16 }}>
+      {variant === "card" ? (
         <Pressable
           onPress={() => setStep("region")}
-          style={[styles.field, { borderColor: colors.border, backgroundColor: colors.inputBg }]}
+          style={[
+            styles.card,
+            { borderColor: colors.border, backgroundColor: colors.background },
+          ]}
         >
-          <Text style={{ color: value ? colors.text : colors.placeholder }}>
-            {value?.name ?? "Choose region, then city"}
-          </Text>
+          <View style={[styles.iconWrap, { backgroundColor: colors.primaryLight }]}>
+            <MaterialCommunityIcons
+              name="map-marker-outline"
+              size={21}
+              color={colors.primary}
+            />
+          </View>
+          <View style={styles.cardText}>
+            <Text style={[styles.cardTitle, { color: colors.text }]}>{label}</Text>
+            <Text style={[styles.cardSub, { color: colors.textGray }]}>
+              {value?.name ?? "Choose region, then city"}
+            </Text>
+          </View>
+          {value ? (
+            <Pressable
+              hitSlop={10}
+              onPress={(event) => {
+                event.stopPropagation();
+                onChange(null);
+              }}
+            >
+              <MaterialCommunityIcons
+                name="close-circle"
+                size={20}
+                color={colors.textLightGray}
+              />
+            </Pressable>
+          ) : (
+            <MaterialCommunityIcons
+              name="chevron-down"
+              size={22}
+              color={colors.textGray}
+            />
+          )}
         </Pressable>
-        {value && (
-          <Text
-            style={{ color: colors.primary, fontWeight: "700" }}
-            onPress={() => onChange(null)}
-          >
-            Clear
-          </Text>
-        )}
-      </View>
+      ) : (
+        <>
+          <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
+          <View style={styles.row}>
+            <Pressable
+              onPress={() => setStep("region")}
+              style={[
+                styles.field,
+                { borderColor: colors.border, backgroundColor: colors.inputBg },
+              ]}
+            >
+              <Text style={{ color: value ? colors.text : colors.placeholder }}>
+                {value?.name ?? "Choose region, then city"}
+              </Text>
+            </Pressable>
+            {value && (
+              <Text
+                style={{ color: colors.primary, fontWeight: "700" }}
+                onPress={() => onChange(null)}
+              >
+                Clear
+              </Text>
+            )}
+          </View>
+        </>
+      )}
 
       <SearchableSelectModal
         visible={step === "region"}
@@ -87,4 +140,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 12,
   },
+  card: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+  },
+  iconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  cardText: { flex: 1, minWidth: 0 },
+  cardTitle: { fontSize: 15, fontWeight: "700" },
+  cardSub: { fontSize: 13, marginTop: 2 },
 });

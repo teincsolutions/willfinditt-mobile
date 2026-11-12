@@ -1,9 +1,13 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
+import { Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import type { EventPost, LostFoundPost } from "@/types/community";
+
+const frontendUrl =
+  process.env.EXPO_PUBLIC_FRONTEND_URL || "https://willfinditt.com";
 
 /** Readable type name (admin-managed list), falling back to the key. */
 export const noticeTypeLabel = (post: EventPost) =>
@@ -18,43 +22,88 @@ export function noticeCover(post: EventPost): string | undefined {
 export const ago = (iso: string) =>
   formatDistanceToNow(new Date(iso), { addSuffix: true });
 
+function sharePost(title: string, path: string) {
+  void Share.share({
+    message: `${title}\n\nView it here: ${frontendUrl}${path}`,
+  });
+}
+
 export function NoticeCard({ post }: { post: EventPost }) {
   const { colors } = useTheme();
   const cover = noticeCover(post);
+
   return (
     <Pressable
       onPress={() =>
         router.push({ pathname: "/community/notices/[id]", params: { id: post.id } })
       }
-      style={[styles.card, { borderColor: colors.border, backgroundColor: colors.background }]}
+      style={[
+        styles.card,
+        {
+          borderColor: colors.border,
+          backgroundColor: colors.background,
+          shadowColor: colors.text,
+        },
+      ]}
     >
-      <View style={[styles.thumb, { backgroundColor: colors.backgroundGray, height: 110 }]}>
+      <View style={[styles.thumb, { backgroundColor: colors.primaryLight }]}>
         {cover ? (
           <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
-          <Text style={[styles.thumbText, { color: colors.textGray }]}>
-            {noticeTypeLabel(post)}
-          </Text>
+          <MaterialCommunityIcons
+            name="bullhorn-outline"
+            size={30}
+            color={colors.primary}
+          />
         )}
       </View>
+
       <View style={styles.body}>
-        <Text style={[styles.kicker, { color: colors.primary }]}>
-          {noticeTypeLabel(post)}
-        </Text>
+        <View style={styles.topRow}>
+          <View style={[styles.badge, { backgroundColor: colors.primaryLight }]}>
+            <Text style={[styles.badgeText, { color: colors.primary }]}>
+              {noticeTypeLabel(post)}
+            </Text>
+          </View>
+          <Pressable
+            hitSlop={10}
+            onPress={(event) => {
+              event.stopPropagation();
+              sharePost(post.title, `/notices/${post.id}`);
+            }}
+          >
+            <MaterialCommunityIcons
+              name="dots-horizontal"
+              size={21}
+              color={colors.textLightGray}
+            />
+          </Pressable>
+        </View>
+
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
           {post.title}
         </Text>
-        {post.eventAt && (
-          <Text style={{ color: colors.text, fontSize: 13 }}>
-            {format(new Date(post.eventAt), "EEE d MMM yyyy, h:mm a")}
+
+        <View style={styles.metaRow}>
+          <MaterialCommunityIcons
+            name="account-outline"
+            size={15}
+            color={colors.textGray}
+          />
+          <Text style={[styles.meta, { color: colors.textGray }]} numberOfLines={1}>
+            {post.profile.displayName}
           </Text>
-        )}
-        <Text style={{ color: colors.textGray, fontSize: 13 }} numberOfLines={1}>
-          {[post.venue, post.city?.name].filter(Boolean).join(", ")}
-        </Text>
-        <Text style={{ color: colors.textLightGray, fontSize: 12, marginTop: 2 }}>
-          {post.profile.displayName} · {ago(post.createdAt)}
-        </Text>
+        </View>
+        <View style={styles.metaRow}>
+          <MaterialCommunityIcons
+            name="clock-outline"
+            size={14}
+            color={colors.textLightGray}
+          />
+          <Text style={[styles.time, { color: colors.textLightGray }]}>
+            {ago(post.createdAt)}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -64,55 +113,98 @@ export function KindBadge({ kind }: { kind: LostFoundPost["kind"] }) {
   const { colors } = useTheme();
   const lost = kind === "LOST";
   return (
-    <Text
+    <View
       style={[
         styles.badge,
-        {
-          backgroundColor: lost ? colors.errorLight : colors.successLight,
-          color: lost ? colors.error : colors.success,
-        },
+        { backgroundColor: lost ? colors.errorLight : colors.successLight },
       ]}
     >
-      {lost ? "Lost" : "Found"}
-    </Text>
+      <Text style={[styles.badgeText, { color: lost ? colors.error : colors.success }]}>
+        {lost ? "Lost" : "Found"}
+      </Text>
+    </View>
   );
 }
 
 export function LostFoundCard({ post }: { post: LostFoundPost }) {
   const { colors } = useTheme();
-  const cover = post.images[0]?.url ?? undefined;
+  const cover = post.images.find((image) => image.url)?.url ?? undefined;
+
   return (
     <Pressable
       onPress={() =>
         router.push({ pathname: "/community/lost-found/[id]", params: { id: post.id } })
       }
-      style={[styles.card, { borderColor: colors.border, backgroundColor: colors.background }]}
+      style={[
+        styles.card,
+        {
+          borderColor: colors.border,
+          backgroundColor: colors.background,
+          shadowColor: colors.text,
+        },
+      ]}
     >
-      <View style={[styles.thumb, { backgroundColor: colors.backgroundGray, height: 92 }]}>
+      <View style={[styles.thumb, { backgroundColor: colors.backgroundGray }]}>
         {cover ? (
           <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
-          <Text style={[styles.thumbText, { color: colors.textGray }]}>No photo</Text>
+          <MaterialCommunityIcons
+            name="magnify"
+            size={30}
+            color={colors.textLightGray}
+          />
         )}
       </View>
+
       <View style={styles.body}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <KindBadge kind={post.kind} />
-          {post.categoryLabel ? (
-            <Text style={{ color: colors.textGray, fontSize: 12, marginBottom: 4 }}>
-              {post.categoryLabel}
-            </Text>
-          ) : null}
+        <View style={styles.topRow}>
+          <View style={styles.badgeRow}>
+            <KindBadge kind={post.kind} />
+            {post.categoryLabel ? (
+              <Text style={[styles.category, { color: colors.textGray }]} numberOfLines={1}>
+                {post.categoryLabel}
+              </Text>
+            ) : null}
+          </View>
+          <Pressable
+            hitSlop={10}
+            onPress={(event) => {
+              event.stopPropagation();
+              sharePost(post.title, `/lost-found/${post.id}`);
+            }}
+          >
+            <MaterialCommunityIcons
+              name="dots-horizontal"
+              size={21}
+              color={colors.textLightGray}
+            />
+          </Pressable>
         </View>
+
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
           {post.title}
         </Text>
-        <Text style={{ color: colors.textGray, fontSize: 13 }} numberOfLines={1}>
-          {[post.place, post.city?.name].filter(Boolean).join(", ")}
-        </Text>
-        <Text style={{ color: colors.textLightGray, fontSize: 12, marginTop: 2 }}>
-          {post.posterName} · {ago(post.createdAt)}
-        </Text>
+
+        <View style={styles.metaRow}>
+          <MaterialCommunityIcons
+            name="map-marker-outline"
+            size={15}
+            color={colors.textGray}
+          />
+          <Text style={[styles.meta, { color: colors.textGray }]} numberOfLines={1}>
+            {[post.place, post.city?.name].filter(Boolean).join(", ") || "Location not set"}
+          </Text>
+        </View>
+        <View style={styles.metaRow}>
+          <MaterialCommunityIcons
+            name="account-outline"
+            size={15}
+            color={colors.textLightGray}
+          />
+          <Text style={[styles.time, { color: colors.textLightGray }]} numberOfLines={1}>
+            {post.posterName} · {ago(post.createdAt)}
+          </Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -121,31 +213,48 @@ export function LostFoundCard({ post }: { post: LostFoundPost }) {
 const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
-    gap: 12,
+    gap: 13,
     padding: 10,
     borderWidth: 1,
-    borderRadius: 12,
-    marginBottom: 12,
+    borderRadius: 20,
+    marginBottom: 14,
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   thumb: {
-    width: 88,
-    borderRadius: 8,
+    width: 112,
+    height: 138,
+    borderRadius: 15,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
-  thumbText: { fontSize: 12 },
-  body: { flex: 1, minWidth: 0 },
-  kicker: { fontSize: 12, fontWeight: "700", marginBottom: 2 },
-  title: { fontSize: 15, fontWeight: "700", marginBottom: 2 },
+  body: { flex: 1, minWidth: 0, paddingVertical: 2 },
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 7,
+  },
+  badgeRow: { flexDirection: "row", alignItems: "center", gap: 7, flex: 1 },
   badge: {
     alignSelf: "flex-start",
-    fontSize: 11,
-    fontWeight: "700",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    overflow: "hidden",
-    marginBottom: 4,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
+  badgeText: { fontSize: 12, fontWeight: "700" },
+  category: { fontSize: 12, flexShrink: 1 },
+  title: { fontSize: 18, fontWeight: "800", lineHeight: 23, marginBottom: 9 },
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 5,
+  },
+  meta: { fontSize: 13, flex: 1 },
+  time: { fontSize: 12 },
 });

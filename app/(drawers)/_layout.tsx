@@ -28,7 +28,7 @@ export default function TabLayout() {
       <Drawer.Screen name="notifications" />
       <Drawer.Screen name="settings" options={{ headerShown: false }} />
       <Drawer.Screen name="support" />
-      <Drawer.Screen name="community" options={{ title: "Community" }} />
+      <Drawer.Screen name="community" options={{ headerShown: false, title: "Community" }} />
       <Drawer.Screen
         name="community-profile"
         options={{ title: "My community" }}

@@ -1,7 +1,7 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -9,9 +9,12 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomNav } from "@/components/navigation/BottomNav";
+import { CommunityHeader } from "@/components/community/CommunityHeader";
 import { CommunitySearch } from "@/components/community/CommunitySearch";
 import {
   LostFoundCard,
@@ -20,7 +23,6 @@ import {
 import { CityPickerField } from "@/components/community/CityPickerField";
 import { promptLogin } from "@/components/community/ContactButtons";
 import { DatingHubSection } from "@/components/community/DatingHubSection";
-import { ChoiceChips } from "@/components/community/FormField";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
@@ -32,6 +34,7 @@ import {
   useNotices,
   useSections,
 } from "@/hooks/useCommunity";
+import { useNotificationCount } from "@/hooks/useOneNightNotifications";
 import { useTheme } from "@/hooks/useTheme";
 import { noticesService } from "@/services/communityService";
 import type {
@@ -40,6 +43,7 @@ import type {
   LostFoundKind,
   LostFoundPost,
 } from "@/types/community";
+import { mmkvStorage } from "@/utils/mmkvStorage";
 
 type Tab = "notices" | "lost-found" | "dating";
 
@@ -51,10 +55,54 @@ const initials = (name: string) =>
     .map((part) => part[0]?.toUpperCase())
     .join("") || "C";
 
+function FilterChips<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.chips}>
+      {options.map((option) => {
+        const active = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => onChange(option.value)}
+            style={[
+              styles.chip,
+              {
+                backgroundColor: active ? colors.primaryLight : colors.background,
+                borderColor: active ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.chipText,
+                { color: active ? colors.primary : colors.text },
+                active && styles.chipTextActive,
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export default function CommunityHubScreen() {
-  const { colors, spacing } = useTheme();
-  const { isAuthenticated } = useAuth();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { isAuthenticated, user } = useAuth();
   const myKey = useMyKey();
+  const searchRef = useRef<TextInput>(null);
 
   const sections = useSections();
   const stateOf = (key: string) =>
@@ -69,17 +117,18 @@ export default function CommunityHubScreen() {
   const canPostLost = lostState === "ON";
   const anyPosting = canPostNotices || canPostLost;
 
-  const [tab, setTab] = useState<Tab>("notices");
-  const activeTab: Tab =
-    tab === "dating" && datingOpen
-      ? "dating"
-      : tab === "lost-found" && lostOpen
-      ? "lost-found"
-      : noticesOpen
-      ? "notices"
-      : lostOpen
-      ? "lost-found"
-      : "dating";
+  const availableTabs = useMemo(() => {
+    const tabs: Tab[] = [];
+    if (noticesOpen) tabs.push("notices");
+    if (lostOpen) tabs.push("lost-found");
+    if (datingOpen) tabs.push("dating");
+    return tabs;
+  }, [noticesOpen, lostOpen, datingOpen]);
+
+  const [selectedTab, setSelectedTab] = useState<Tab>("notices");
+  const activeTab: Tab = availableTabs.includes(selectedTab)
+    ? selectedTab
+    : availableTabs[0] ?? "notices";
 
   const [q, setQ] = useState("");
   const debouncedQ = useDebouncedValue(q);
@@ -107,7 +156,7 @@ export default function CommunityHubScreen() {
       city: noticeCity?.id,
       q: search,
     },
-    activeTab === "notices"
+    activeTab === "notices",
   );
   const lostQuery = useLostFound(
     {
@@ -116,22 +165,34 @@ export default function CommunityHubScreen() {
       city: lostCity?.id,
       q: search,
     },
-    activeTab === "lost-found"
+    activeTab === "lost-found",
   );
 
   const notices = noticesQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const lostPosts = lostQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const activeQuery = activeTab === "notices" ? noticesQuery : lostQuery;
+  const activeQuery =
+    activeTab === "notices"
+      ? noticesQuery
+      : activeTab === "lost-found"
+        ? lostQuery
+        : null;
   const data: (EventPost | LostFoundPost)[] =
     activeTab === "dating" ? [] : activeTab === "notices" ? notices : lostPosts;
 
   const activeFlag = sections.data?.find(
-    (section) => section.key === (activeTab === "notices" ? "event_notices" : "lost_found")
+    (section) =>
+      section.key === (activeTab === "notices" ? "event_notices" : "lost_found"),
   );
   const readOnly = activeFlag?.state === "READ_ONLY";
   const banner = readOnly ? activeFlag?.bannerMessage : null;
 
-  const avatar = profile.data?.photoUrl ?? null;
+  const displayName =
+    profile.data?.displayName ??
+    [user?.firstName, user?.lastName].filter(Boolean).join(" ") ??
+    "Community";
+  const avatar = profile.data?.photoUrl ?? user?.avatar ?? null;
+  const deviceToken = mmkvStorage.getItem("fcm_token");
+  const { unreadCount } = useNotificationCount(user?.id, deviceToken);
 
   const noticeTypes = useMemo(
     () => [
@@ -141,7 +202,7 @@ export default function CommunityHubScreen() {
         label: item.label,
       })),
     ],
-    [noticeConfig.data]
+    [noticeConfig.data],
   );
   const categories = [
     { value: "ALL", label: "All categories" },
@@ -151,9 +212,23 @@ export default function CommunityHubScreen() {
     })),
   ];
 
+  const openPost = () => {
+    if (!isAuthenticated) return promptLogin();
+    router.push(anyPosting ? "/community/post" : "/ads/create");
+  };
+
+  const focusSearch = () => {
+    if (activeTab === "dating") {
+      setSelectedTab("notices");
+      setTimeout(() => searchRef.current?.focus(), 120);
+      return;
+    }
+    searchRef.current?.focus();
+  };
+
   if (sections.isLoading) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
+      <View style={[styles.center, { backgroundColor: colors.backgroundPrimary }]}>
         <ActivityIndicator color={colors.primary} />
       </View>
     );
@@ -161,7 +236,7 @@ export default function CommunityHubScreen() {
 
   if (sections.isError) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
+      <View style={[styles.center, { backgroundColor: colors.backgroundPrimary }]}>
         <Text style={[styles.title, { color: colors.text }]}>Could not load Community</Text>
         <Text style={[styles.text, { color: colors.textGray }]}>
           Check your connection and try again.
@@ -178,10 +253,10 @@ export default function CommunityHubScreen() {
 
   if (!noticesOpen && !lostOpen && !datingOpen) {
     return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
+      <View style={[styles.center, { backgroundColor: colors.backgroundPrimary }]}>
         <Text style={[styles.title, { color: colors.text }]}>Community is not available</Text>
         <Text style={[styles.text, { color: colors.textGray }]}>
-          Notices and Lost &amp; Found are not open right now.
+          Notices, Lost &amp; Found and Dating are not open right now.
         </Text>
       </View>
     );
@@ -189,237 +264,303 @@ export default function CommunityHubScreen() {
 
   const header = (
     <View>
-      {/* Profile / identity row */}
-      <View style={styles.profileRow}>
-        {isAuthenticated ? (
-          <Pressable
-            style={styles.profilePressable}
-            onPress={() => router.push("/community-profile")}
-          >
-            <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-              {avatar ? (
-                <Image source={{ uri: avatar }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {activeTab !== "dating" ? (
+        <View style={[styles.joinCard, { backgroundColor: colors.primaryLight }]}>
+          <View style={styles.joinCopy}>
+            <Text style={[styles.joinTitle, { color: colors.text }]}>
+              {isAuthenticated ? `Welcome, ${displayName.split(" ")[0]}` : "Join the community"}
+            </Text>
+            <Text style={[styles.joinText, { color: colors.textGray }]}>
+              {isAuthenticated
+                ? "Post notices, share updates, or find lost items."
+                : "Post notices, share updates, or find lost items."}
+            </Text>
+            <View style={styles.joinActions}>
+              <Pressable
+                onPress={openPost}
+                style={[styles.joinPrimary, { backgroundColor: colors.primary }]}
+              >
+                <MaterialCommunityIcons name="plus-circle-outline" size={18} color="#fff" />
+                <Text style={styles.joinPrimaryText}>Sell / Post</Text>
+              </Pressable>
+              {!isAuthenticated ? (
+                <Pressable
+                  onPress={promptLogin}
+                  style={[
+                    styles.joinSecondary,
+                    { backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.joinSecondaryText, { color: colors.text }]}>Sign in</Text>
+                </Pressable>
               ) : (
-                <Text style={styles.avatarText}>
-                  {initials(profile.data?.displayName ?? "Community")}
-                </Text>
+                <Pressable
+                  onPress={() => router.push("/community-profile")}
+                  style={[
+                    styles.joinSecondary,
+                    { backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
+                >
+                  <Text style={[styles.joinSecondaryText, { color: colors.text }]}>
+                    My profile
+                  </Text>
+                </Pressable>
               )}
             </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
-                {profile.data?.displayName ?? "My community"}
-              </Text>
-              <Text style={[styles.profileSub, { color: colors.textGray }]} numberOfLines={1}>
-                {profile.data
-                  ? "My posts & profile"
-                  : canPostNotices
-                    ? "Set up your community profile"
-                    : "View your posts"}
-              </Text>
-            </View>
-            <Text style={{ color: colors.primary, fontWeight: "700" }}>Open</Text>
-          </Pressable>
-        ) : (
-          <Pressable style={styles.profilePressable} onPress={promptLogin}>
-            <View style={[styles.avatar, { backgroundColor: colors.backgroundGray }]}>
-              <Text style={[styles.avatarText, { color: colors.textGray }]}>?</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.profileName, { color: colors.text }]}>Join the community</Text>
-              <Text style={[styles.profileSub, { color: colors.textGray }]}>
-                Sign in to post a notice or lost item
-              </Text>
-            </View>
-            <Text style={{ color: colors.primary, fontWeight: "700" }}>Sign in</Text>
-          </Pressable>
-        )}
+          </View>
+          <View style={styles.bullhorn}>
+            <MaterialCommunityIcons
+              name="bullhorn"
+              size={72}
+              color={colors.primary}
+              style={{ transform: [{ rotate: "-8deg" }] }}
+            />
+            <View style={[styles.spark, styles.sparkOne, { backgroundColor: colors.primary }]} />
+            <View style={[styles.spark, styles.sparkTwo, { backgroundColor: colors.primary }]} />
+            <View style={[styles.spark, styles.sparkThree, { backgroundColor: colors.primary }]} />
+          </View>
+        </View>
+      ) : null}
 
-        <Pressable
-          onPress={() => router.push(anyPosting ? "/community/post" : "/ads/create")}
-          style={[styles.sellButton, { backgroundColor: colors.primary }]}
-        >
-          <Text style={styles.sellText}>Sell / Post</Text>
-        </Pressable>
-      </View>
-
-      {/* Section tabs */}
-      <View style={[styles.tabs, { borderColor: colors.border }]}>
-        {noticesOpen && (
-          <Pressable
-            onPress={() => setTab("notices")}
-            style={[
-              styles.tab,
-              activeTab === "notices" && { borderBottomColor: colors.primary },
-            ]}
-          >
-            <Text
-              style={{
-                color: activeTab === "notices" ? colors.primary : colors.textGray,
-                fontWeight: "700",
-              }}
-            >
-              Events &amp; Notices
-            </Text>
-          </Pressable>
-        )}
-        {lostOpen && (
-          <Pressable
-            onPress={() => setTab("lost-found")}
-            style={[
-              styles.tab,
-              activeTab === "lost-found" && { borderBottomColor: colors.primary },
-            ]}
-          >
-            <Text
-              style={{
-                color: activeTab === "lost-found" ? colors.primary : colors.textGray,
-                fontWeight: "700",
-              }}
-            >
-              Lost &amp; Found
-            </Text>
-          </Pressable>
-        )}
-        {datingOpen && (
-          <Pressable
-            onPress={() => setTab("dating")}
-            style={[
-              styles.tab,
-              activeTab === "dating" && { borderBottomColor: colors.primary },
-            ]}
-          >
-            <Text
-              style={{
-                color: activeTab === "dating" ? colors.primary : colors.textGray,
-                fontWeight: "700",
-              }}
-            >
-              Dating
-            </Text>
-          </Pressable>
-        )}
+      <View style={[styles.tabs, { borderBottomColor: colors.border }]}>
+        {noticesOpen ? (
+          <TabButton
+            label="Events & Notices"
+            icon="bullhorn-outline"
+            selected={activeTab === "notices"}
+            onPress={() => setSelectedTab("notices")}
+          />
+        ) : null}
+        {lostOpen ? (
+          <TabButton
+            label="Lost & Found"
+            icon="magnify"
+            selected={activeTab === "lost-found"}
+            onPress={() => setSelectedTab("lost-found")}
+          />
+        ) : null}
+        {datingOpen ? (
+          <TabButton
+            label="Dating"
+            icon="heart-outline"
+            selected={activeTab === "dating"}
+            onPress={() => setSelectedTab("dating")}
+          />
+        ) : null}
       </View>
 
       {activeTab !== "dating" ? (
         <>
-          <CommunitySearch
-            value={q}
-            onChange={setQ}
-            placeholder={
-              activeTab === "lost-found"
-                ? "Search lost & found…"
-                : "Search notices by title or description…"
-            }
-          />
-
           {banner ? (
             <View style={[styles.banner, { backgroundColor: colors.warningLight }]}>
               <Text style={{ color: colors.text, textAlign: "center" }}>{banner}</Text>
             </View>
           ) : null}
 
-          {/* Filters */}
-          <View style={{ marginTop: spacing.sm }}>
-            {activeTab === "notices" ? (
-              <>
-                <ChoiceChips options={noticeTypes} value={eventType} onChange={setEventType} />
-                <CityPickerField value={noticeCity} onChange={setNoticeCity} label="Filter by city" />
-              </>
-            ) : (
-              <>
-                <ChoiceChips
-                  options={[
-                    { value: "ALL" as const, label: "All" },
-                    { value: "LOST" as const, label: "Lost" },
-                    { value: "FOUND" as const, label: "Found" },
-                  ]}
-                  value={kind}
-                  onChange={setKind}
-                />
-                {categories.length > 2 && (
-                  <ChoiceChips options={categories} value={category} onChange={setCategory} />
-                )}
-                <CityPickerField value={lostCity} onChange={setLostCity} label="Filter by city" />
-              </>
-            )}
+          {activeTab === "notices" ? (
+            <FilterChips options={noticeTypes} value={eventType} onChange={setEventType} />
+          ) : (
+            <>
+              <FilterChips
+                options={[
+                  { value: "ALL" as const, label: "All" },
+                  { value: "LOST" as const, label: "Lost" },
+                  { value: "FOUND" as const, label: "Found" },
+                ]}
+                value={kind}
+                onChange={setKind}
+              />
+              {categories.length > 2 ? (
+                <FilterChips options={categories} value={category} onChange={setCategory} />
+              ) : null}
+            </>
+          )}
+
+          <View style={styles.searchWrap}>
+            <CommunitySearch
+              value={q}
+              onChange={setQ}
+              inputRef={searchRef}
+              placeholder={
+                activeTab === "lost-found"
+                  ? "Search lost & found…"
+                  : "Search notices by title or description…"
+              }
+            />
           </View>
+
+          {activeTab === "notices" ? (
+            <CityPickerField
+              value={noticeCity}
+              onChange={setNoticeCity}
+              label="Filter by city"
+              variant="card"
+            />
+          ) : (
+            <CityPickerField
+              value={lostCity}
+              onChange={setLostCity}
+              label="Filter by city"
+              variant="card"
+            />
+          )}
         </>
       ) : null}
     </View>
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <FlatList
-        style={{ flex: 1, backgroundColor: colors.background }}
-        data={data}
-      keyExtractor={(item) => item.id}
-      contentContainerStyle={{ padding: 16, paddingBottom: 24 }}
-      ListHeaderComponent={header}
-      refreshControl={
-        <RefreshControl
-          refreshing={activeQuery.isRefetching}
-          onRefresh={activeQuery.refetch}
-          tintColor={colors.primary}
-        />
-      }
-      onEndReached={() => activeQuery.hasNextPage && activeQuery.fetchNextPage()}
-      onEndReachedThreshold={0.4}
-      renderItem={({ item }) =>
-        activeTab === "notices" ? (
-          <NoticeCard post={item as EventPost} />
-        ) : (
-          <LostFoundCard post={item as LostFoundPost} />
-        )
-      }
-      ListEmptyComponent={
-        activeTab === "dating" ? (
-          <DatingHubSection />
-        ) : activeQuery.isLoading ? (
-          <View style={{ paddingVertical: 32, alignItems: "center" }}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : activeQuery.isError ? (
-          <Text style={[styles.empty, { color: colors.error }]}>
-            Could not load posts. Please try again.
-          </Text>
-        ) : (
-          <View style={styles.emptyBox}>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {search ? "No results match your search." : "Nothing here yet."}
-            </Text>
-            <Text style={[styles.empty, { color: colors.textGray }]}>
-              {activeTab === "notices"
-                ? "Be the first to post a funeral, memorial or obituary notice."
-                : "Lost something? Found something? Help it get home."}
-            </Text>
-            {anyPosting && !readOnly ? (
-              <Pressable
-                onPress={() =>
-                  router.push(
-                    activeTab === "notices"
-                      ? "/community/post-notice"
-                      : "/community/post-lost-found"
-                  )
-                }
-                style={[styles.emptyButton, { backgroundColor: colors.primary }]}
-              >
-                <Text style={{ color: "#fff", fontWeight: "700" }}>
-                  {activeTab === "notices" ? "Post a notice" : "Post lost or found"}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        )
-      }
-      ListFooterComponent={
-        activeQuery.isFetchingNextPage ? (
-          <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} />
-        ) : null
-      }
+    <View style={{ flex: 1, backgroundColor: colors.backgroundPrimary }}>
+      <CommunityHeader
+        avatarUrl={avatar}
+        initials={initials(displayName)}
+        onAvatarPress={() =>
+          isAuthenticated ? router.push("/community-profile") : promptLogin()
+        }
+        onSearchPress={focusSearch}
+        onBellPress={() => (isAuthenticated ? router.push("/notifications") : promptLogin())}
+        unreadCount={unreadCount}
       />
+
+      <FlatList
+        style={{ flex: 1 }}
+        data={data}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingTop: 6,
+          paddingBottom: 116 + insets.bottom,
+        }}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={header}
+        refreshControl={
+          activeQuery ? (
+            <RefreshControl
+              refreshing={activeQuery.isRefetching}
+              onRefresh={activeQuery.refetch}
+              tintColor={colors.primary}
+            />
+          ) : undefined
+        }
+        onEndReached={() => {
+          if (activeQuery?.hasNextPage) void activeQuery.fetchNextPage();
+        }}
+        onEndReachedThreshold={0.4}
+        renderItem={({ item }) =>
+          activeTab === "notices" ? (
+            <NoticeCard post={item as EventPost} />
+          ) : (
+            <LostFoundCard post={item as LostFoundPost} />
+          )
+        }
+        ListEmptyComponent={
+          activeTab === "dating" ? (
+            <DatingHubSection />
+          ) : activeQuery?.isLoading ? (
+            <View style={{ paddingVertical: 32, alignItems: "center" }}>
+              <ActivityIndicator color={colors.primary} />
+            </View>
+          ) : activeQuery?.isError ? (
+            <Text style={[styles.empty, { color: colors.error }]}>
+              Could not load posts. Please try again.
+            </Text>
+          ) : (
+            <View style={[styles.emptyBox, { backgroundColor: colors.background }]}>
+              <MaterialCommunityIcons
+                name={activeTab === "notices" ? "bullhorn-outline" : "magnify"}
+                size={32}
+                color={colors.primary}
+              />
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {search ? "No results match your search." : "Nothing here yet."}
+              </Text>
+              <Text style={[styles.empty, { color: colors.textGray }]}>
+                {activeTab === "notices"
+                  ? "Be the first to post a funeral, memorial or obituary notice."
+                  : "Lost something? Found something? Help it get home."}
+              </Text>
+              {anyPosting && !readOnly ? (
+                <Pressable
+                  onPress={() =>
+                    router.push(
+                      activeTab === "notices"
+                        ? "/community/post-notice"
+                        : "/community/post-lost-found",
+                    )
+                  }
+                  style={[styles.emptyButton, { backgroundColor: colors.primary }]}
+                >
+                  <Text style={{ color: "#fff", fontWeight: "700" }}>
+                    {activeTab === "notices" ? "Post a notice" : "Post lost or found"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )
+        }
+        ListFooterComponent={
+          activeQuery?.isFetchingNextPage ? (
+            <ActivityIndicator style={{ paddingVertical: 16 }} color={colors.primary} />
+          ) : null
+        }
+      />
+
+      {anyPosting && !readOnly && activeTab !== "dating" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Create a community post"
+          onPress={openPost}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: colors.primary,
+              bottom: 76 + insets.bottom,
+              shadowColor: colors.text,
+            },
+          ]}
+        >
+          <MaterialCommunityIcons name="plus" size={30} color="#fff" />
+        </Pressable>
+      ) : null}
+
       <BottomNav />
     </View>
+  );
+}
+
+function TabButton({
+  label,
+  icon,
+  selected,
+  onPress,
+}: {
+  label: string;
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable onPress={onPress} style={styles.tabButton}>
+      <MaterialCommunityIcons
+        name={icon}
+        size={23}
+        color={selected ? colors.primary : colors.textGray}
+      />
+      <Text
+        style={[
+          styles.tabLabel,
+          { color: selected ? colors.primary : colors.textGray },
+          selected && styles.tabLabelActive,
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      {selected ? (
+        <View style={[styles.tabUnderline, { backgroundColor: colors.primary }]} />
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -427,26 +568,93 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   title: { fontSize: 20, fontWeight: "800", marginBottom: 6 },
   text: { fontSize: 15, textAlign: "center" },
-  profileRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 },
-  profilePressable: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minWidth: 0 },
-  avatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+  joinCard: {
+    borderRadius: 22,
+    padding: 16,
+    paddingRight: 104,
+    marginBottom: 18,
     overflow: "hidden",
+  },
+  joinCopy: { gap: 4 },
+  joinTitle: { fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
+  joinText: { fontSize: 14, lineHeight: 20, marginTop: 2 },
+  joinActions: { flexDirection: "row", gap: 8, marginTop: 12, flexWrap: "wrap" },
+  joinPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 43,
+  },
+  joinPrimaryText: { color: "#fff", fontSize: 14, fontWeight: "800" },
+  joinSecondary: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    height: 43,
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { color: "#fff", fontWeight: "800", fontSize: 16 },
-  profileName: { fontSize: 16, fontWeight: "800" },
-  profileSub: { fontSize: 12, marginTop: 1 },
-  sellButton: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
-  sellText: { color: "#fff", fontWeight: "800", fontSize: 13 },
-  tabs: { flexDirection: "row", borderBottomWidth: 1, marginBottom: 12 },
-  tab: { paddingVertical: 10, marginRight: 20, borderBottomWidth: 2, borderBottomColor: "transparent" },
-  banner: { borderRadius: 8, padding: 8, marginTop: 10 },
-  emptyBox: { alignItems: "center", paddingVertical: 32 },
-  emptyTitle: { fontSize: 16, fontWeight: "800", marginBottom: 4, textAlign: "center" },
-  empty: { fontSize: 14, textAlign: "center", marginTop: 8 },
-  emptyButton: { marginTop: 14, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  joinSecondaryText: { fontSize: 14, fontWeight: "700" },
+  bullhorn: { position: "absolute", right: 2, bottom: -2, width: 100, height: 110 },
+  spark: { position: "absolute", height: 3, borderRadius: 3, opacity: 0.9 },
+  sparkOne: { width: 18, top: 14, left: -2, transform: [{ rotate: "-28deg" }] },
+  sparkTwo: { width: 12, top: 4, left: 18, transform: [{ rotate: "-52deg" }] },
+  sparkThree: { width: 13, bottom: 28, left: -4, transform: [{ rotate: "12deg" }] },
+  tabs: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    marginBottom: 14,
+  },
+  tabButton: {
+    flex: 1,
+    alignItems: "center",
+    paddingTop: 2,
+    paddingBottom: 11,
+    gap: 4,
+  },
+  tabLabel: { fontSize: 12.5, fontWeight: "600" },
+  tabLabelActive: { fontWeight: "800" },
+  tabUnderline: {
+    position: "absolute",
+    bottom: -1,
+    height: 3,
+    width: "72%",
+    borderRadius: 3,
+  },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  chip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+  },
+  chipText: { fontSize: 14, fontWeight: "500" },
+  chipTextActive: { fontWeight: "800" },
+  searchWrap: { marginBottom: 12 },
+  banner: { borderRadius: 12, padding: 10, marginBottom: 12 },
+  emptyBox: {
+    borderRadius: 18,
+    paddingHorizontal: 22,
+    paddingVertical: 32,
+    alignItems: "center",
+    marginTop: 4,
+  },
+  emptyTitle: { fontSize: 17, fontWeight: "800", marginTop: 10, marginBottom: 4, textAlign: "center" },
+  empty: { fontSize: 14, textAlign: "center", marginTop: 4, lineHeight: 20 },
+  emptyButton: { marginTop: 16, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 11 },
+  fab: {
+    position: "absolute",
+    right: 20,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 6,
+  },
 });
