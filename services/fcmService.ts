@@ -217,9 +217,11 @@ class FCMService {
       });
       return true;
     } catch (error) {
-      console.error(
-        "❌ fcmService.registerDevice: Error registering device:",
-        error,
+      // Push registration is best-effort. A failed notification-service call
+      // must not surface as an app error or block the rest of the session.
+      console.warn(
+        "fcmService.registerDevice: push registration unavailable",
+        (error as Error)?.message ?? error,
       );
       return false;
     }

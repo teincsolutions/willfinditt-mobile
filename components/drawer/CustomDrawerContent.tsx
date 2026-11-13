@@ -7,7 +7,7 @@ import {
 import React from "react";
 
 import { useAuth } from "@/hooks/useAuth";
-import { useChatStats } from "@/hooks/useChats";
+import { useSections } from "@/hooks/useCommunity";
 import { useNotificationCount } from "@/hooks/useOneNightNotifications";
 import { useMySeller } from "@/hooks/useSeller";
 import { mmkvStorage } from "@/utils/mmkvStorage";
@@ -23,13 +23,19 @@ export default function CustomDrawerContent(
   const { colors, icons, spacing } = useTheme();
   const { logoutAsync, isAuthenticated, user } = useAuth();
   const { sellerProfile } = useMySeller();
-  const { data: chatStats } = useChatStats(isAuthenticated);
   // Get device token for notification count (works for both authenticated and anonymous users)
   const deviceToken = mmkvStorage.getItem("fcm_token");
   const { unreadCount: notificationCount } = useNotificationCount(
     user?.id,
     deviceToken,
   );
+  // "Sell / Post" asks for the post type only while a section is open.
+  const { data: sections } = useSections();
+  const sectionState = (key: string) =>
+    sections?.find((s) => s.key === key)?.state;
+  const anyPostingOpen =
+    sectionState("event_notices") === "ON" ||
+    sectionState("lost_found") === "ON";
 
   const handleLogout = async () => {
     Alert.alert("Logout", "Are you sure you want to logout?", [
@@ -97,13 +103,13 @@ export default function CustomDrawerContent(
       />
 
       <DrawerMenuItem
-        label="Sell"
+        label="Sell / Post"
         onPress={() => {
           if (!isAuthenticated) {
             handleLogin();
             return;
           }
-          router.push({ pathname: "/ads/create" });
+          router.push(anyPostingOpen ? "/community/post" : "/ads/create");
         }}
         icon={({ active }) => (
           <MaterialCommunityIcons
@@ -127,26 +133,6 @@ export default function CustomDrawerContent(
         icon={({ active }) => (
           <MaterialCommunityIcons
             name="heart-outline"
-            size={icons.md}
-            color={active ? colors.iconWhite : colors.iconGray}
-          />
-        )}
-      />
-
-      <DrawerMenuItem
-        label="Messages"
-        active={props.state.index === 2}
-        count={chatStats?.unreadMessages}
-        onPress={() => {
-          if (!isAuthenticated) {
-            handleLogin();
-            return;
-          }
-          props.navigation.navigate("messages");
-        }}
-        icon={({ active }) => (
-          <Feather
-            name="message-square"
             size={icons.md}
             color={active ? colors.iconWhite : colors.iconGray}
           />
