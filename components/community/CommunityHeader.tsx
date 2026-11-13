@@ -1,35 +1,154 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { DrawerActions } from "@react-navigation/native";
 import { Image } from "expo-image";
-import { useNavigation } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
+
+export type SearchSuggestion = {
+  label: string;
+  onPress: () => void;
+};
 
 type Props = {
   avatarUrl?: string | null;
   initials: string;
+  showAvatar?: boolean;
   onAvatarPress: () => void;
   onSearchPress: () => void;
   onBellPress: () => void;
   unreadCount?: number;
+  searchOpen: boolean;
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
+  onSearchClose: () => void;
+  searchPlaceholder?: string;
+  suggestions?: SearchSuggestion[];
 };
 
 /**
- * The community home header. Keeps the drawer one tap away while matching the
- * reference layout: profile, title, search and notifications.
+ * The community home header: profile (signed in only), title, search and
+ * notifications. Drawer access lives in the bottom bar. Tapping search morphs
+ * the whole header into the search field and its server-backed suggestions.
  */
 export function CommunityHeader({
   avatarUrl,
   initials,
+  showAvatar = true,
   onAvatarPress,
   onSearchPress,
   onBellPress,
   unreadCount = 0,
+  searchOpen,
+  searchQuery,
+  onSearchQueryChange,
+  onSearchClose,
+  searchPlaceholder = "Search community…",
+  suggestions = [],
 }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
+
+  const closeSearch = () => {
+    Keyboard.dismiss();
+    onSearchClose();
+  };
+
+  if (searchOpen) {
+    return (
+      <View
+        style={[
+          styles.searchHeader,
+          {
+            backgroundColor: colors.backgroundPrimary,
+            paddingTop: insets.top + 8,
+          },
+        ]}
+      >
+        <View style={styles.searchRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close search"
+            hitSlop={8}
+            onPress={closeSearch}
+            style={styles.searchBack}
+          >
+            <MaterialCommunityIcons name="arrow-left" size={24} color={colors.text} />
+          </Pressable>
+
+          <View
+            style={[
+              styles.searchField,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          >
+            <MaterialCommunityIcons name="magnify" size={21} color={colors.textGray} />
+            <TextInput
+              autoFocus
+              value={searchQuery}
+              onChangeText={onSearchQueryChange}
+              placeholder={searchPlaceholder}
+              placeholderTextColor={colors.textLightGray}
+              style={[styles.searchInput, { color: colors.text }]}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+            {searchQuery ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                hitSlop={8}
+                onPress={() => onSearchQueryChange("")}
+              >
+                <MaterialCommunityIcons name="close-circle" size={19} color={colors.textLightGray} />
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+
+        {suggestions.length > 0 ? (
+          <View
+            style={[
+              styles.suggestions,
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border,
+                shadowColor: colors.text,
+              },
+            ]}
+          >
+            <Text style={[styles.suggestionsTitle, { color: colors.textGray }]}>
+              Suggestions
+            </Text>
+            {suggestions.map((suggestion, index) => (
+              <Pressable
+                key={`${suggestion.label}-${index}`}
+                accessibilityRole="button"
+                accessibilityLabel={`Search for ${suggestion.label}`}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  suggestion.onPress();
+                }}
+                style={styles.suggestionRow}
+              >
+                <MaterialCommunityIcons
+                  name="magnify"
+                  size={18}
+                  color={colors.textGray}
+                />
+                <Text
+                  style={[styles.suggestionText, { color: colors.text }]}
+                  numberOfLines={1}
+                >
+                  {suggestion.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </View>
+    );
+  }
 
   return (
     <View
@@ -41,28 +160,20 @@ export function CommunityHeader({
         },
       ]}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Open menu"
-        hitSlop={8}
-        onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
-        style={styles.menu}
-      >
-        <MaterialCommunityIcons name="menu" size={24} color={colors.text} />
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Open community profile"
-        onPress={onAvatarPress}
-        style={[styles.avatar, { borderColor: colors.primary }]}
-      >
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : (
-          <Text style={[styles.avatarText, { color: colors.primary }]}>{initials}</Text>
-        )}
-      </Pressable>
+      {showAvatar ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open community profile"
+          onPress={onAvatarPress}
+          style={[styles.avatar, { borderColor: colors.primary }]}
+        >
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+          ) : (
+            <Text style={[styles.avatarText, { color: colors.primary }]}>{initials}</Text>
+          )}
+        </Pressable>
+      ) : null}
 
       <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
         Community
@@ -103,7 +214,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 12,
   },
-  menu: { width: 30, height: 40, alignItems: "center", justifyContent: "center" },
   avatar: {
     width: 44,
     height: 44,
@@ -134,4 +244,59 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     borderWidth: 1.5,
   },
+  searchHeader: {
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  searchBack: {
+    width: 40,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  searchField: {
+    flex: 1,
+    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+  },
+  searchInput: { flex: 1, fontSize: 16, paddingVertical: 0 },
+  suggestions: {
+    marginHorizontal: 2,
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingVertical: 6,
+    shadowOpacity: 0.07,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 4,
+    overflow: "hidden",
+  },
+  suggestionsTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
+    paddingHorizontal: 14,
+    paddingTop: 5,
+    paddingBottom: 4,
+  },
+  suggestionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+  },
+  suggestionText: { flex: 1, fontSize: 15, fontWeight: "500" },
 });

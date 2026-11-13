@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -9,13 +9,14 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomNav } from "@/components/navigation/BottomNav";
-import { CommunityHeader } from "@/components/community/CommunityHeader";
-import { CommunitySearch } from "@/components/community/CommunitySearch";
+import {
+  CommunityHeader,
+  type SearchSuggestion,
+} from "@/components/community/CommunityHeader";
 import {
   LostFoundCard,
   NoticeCard,
@@ -102,7 +103,6 @@ export default function CommunityHubScreen() {
   const insets = useSafeAreaInsets();
   const { isAuthenticated, user } = useAuth();
   const myKey = useMyKey();
-  const searchRef = useRef<TextInput>(null);
 
   const sections = useSections();
   const stateOf = (key: string) =>
@@ -131,6 +131,7 @@ export default function CommunityHubScreen() {
     : availableTabs[0] ?? "notices";
 
   const [q, setQ] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const debouncedQ = useDebouncedValue(q);
   const search = debouncedQ.trim().length >= 2 ? debouncedQ.trim() : undefined;
 
@@ -217,14 +218,49 @@ export default function CommunityHubScreen() {
     router.push(anyPosting ? "/community/post" : "/ads/create");
   };
 
-  const focusSearch = () => {
-    if (activeTab === "dating") {
-      setSelectedTab("notices");
-      setTimeout(() => searchRef.current?.focus(), 120);
-      return;
-    }
-    searchRef.current?.focus();
+  const selectTab = (tab: Tab) => {
+    setSelectedTab(tab);
+    setSearchOpen(false);
+    setQ("");
   };
+
+  const openSearch = () => {
+    if (activeTab === "dating") {
+      setSelectedTab(noticesOpen ? "notices" : lostOpen ? "lost-found" : "notices");
+    }
+    setSearchOpen(true);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQ("");
+  };
+
+  // Suggestions are the titles returned by the server-side search request.
+  // No local filtering is applied to the input or the results.
+  const serverResults =
+    activeTab === "notices" ? notices : activeTab === "lost-found" ? lostPosts : [];
+  const searchSuggestions: SearchSuggestion[] =
+    searchOpen && search
+      ? serverResults.slice(0, 5).map((post) => ({
+          label: post.title,
+          onPress: () => {
+            setSearchOpen(false);
+            setQ("");
+            if (activeTab === "notices") {
+              router.push({
+                pathname: "/community/notices/[id]",
+                params: { id: post.id },
+              });
+            } else {
+              router.push({
+                pathname: "/community/lost-found/[id]",
+                params: { id: post.id },
+              });
+            }
+          },
+        }))
+      : [];
 
   if (sections.isLoading) {
     return (
@@ -328,7 +364,7 @@ export default function CommunityHubScreen() {
             label="Events & Notices"
             icon="bullhorn-outline"
             selected={activeTab === "notices"}
-            onPress={() => setSelectedTab("notices")}
+            onPress={() => selectTab("notices")}
           />
         ) : null}
         {lostOpen ? (
@@ -336,7 +372,7 @@ export default function CommunityHubScreen() {
             label="Lost & Found"
             icon="magnify"
             selected={activeTab === "lost-found"}
-            onPress={() => setSelectedTab("lost-found")}
+            onPress={() => selectTab("lost-found")}
           />
         ) : null}
         {datingOpen ? (
@@ -344,7 +380,7 @@ export default function CommunityHubScreen() {
             label="Dating"
             icon="heart-outline"
             selected={activeTab === "dating"}
-            onPress={() => setSelectedTab("dating")}
+            onPress={() => selectTab("dating")}
           />
         ) : null}
       </View>
@@ -376,19 +412,6 @@ export default function CommunityHubScreen() {
             </>
           )}
 
-          <View style={styles.searchWrap}>
-            <CommunitySearch
-              value={q}
-              onChange={setQ}
-              inputRef={searchRef}
-              placeholder={
-                activeTab === "lost-found"
-                  ? "Search lost & found…"
-                  : "Search notices by title or description…"
-              }
-            />
-          </View>
-
           {activeTab === "notices" ? (
             <CityPickerField
               value={noticeCity}
@@ -414,12 +437,23 @@ export default function CommunityHubScreen() {
       <CommunityHeader
         avatarUrl={avatar}
         initials={initials(displayName)}
+        showAvatar={isAuthenticated}
         onAvatarPress={() =>
           isAuthenticated ? router.push("/community-profile") : promptLogin()
         }
-        onSearchPress={focusSearch}
+        onSearchPress={openSearch}
         onBellPress={() => (isAuthenticated ? router.push("/notifications") : promptLogin())}
         unreadCount={unreadCount}
+        searchOpen={searchOpen}
+        searchQuery={q}
+        onSearchQueryChange={setQ}
+        onSearchClose={closeSearch}
+        searchPlaceholder={
+          activeTab === "lost-found"
+            ? "Search lost & found…"
+            : "Search notices by title or description…"
+        }
+        suggestions={searchSuggestions}
       />
 
       <FlatList
@@ -632,7 +666,6 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 14, fontWeight: "500" },
   chipTextActive: { fontWeight: "800" },
-  searchWrap: { marginBottom: 12 },
   banner: { borderRadius: 12, padding: 10, marginBottom: 12 },
   emptyBox: {
     borderRadius: 18,

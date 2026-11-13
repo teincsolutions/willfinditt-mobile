@@ -1,12 +1,13 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { router, usePathname } from "expo-router";
+import { DrawerActions } from "@react-navigation/native";
+import { router, useNavigation, usePathname } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { useChatStats } from "@/hooks/useChats";
 
-type TabKey = "home" | "community" | "messages";
+type TabKey = "home" | "community" | "messages" | "menu";
 
 const ICONS: Record<TabKey, { active: string; inactive: string; label: string }> = {
   home: { active: "home", inactive: "home-outline", label: "Home" },
@@ -20,16 +21,18 @@ const ICONS: Record<TabKey, { active: string; inactive: string; label: string }>
     inactive: "message-text-outline",
     label: "Messages",
   },
+  menu: { active: "menu", inactive: "menu", label: "Menu" },
 };
 
 /**
- * The app's three primary destinations. Messages moved out of the drawer;
- * the drawer still holds Favorites, Notifications, Business, Settings and
- * Support. Hidden on auth, detail and form screens so those keep a back
- * button and full height.
+ * The app's primary destinations plus the drawer menu in the last slot.
+ * Messages moved out of the drawer; the drawer still holds Favorites,
+ * Notifications, Business, Settings and Support. Hidden on auth, detail and
+ * form screens so those keep a back button and full height.
  */
 export function BottomNav() {
   const pathname = usePathname();
+  const navigation = useNavigation();
   const { colors, spacing } = useTheme();
   const { isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
@@ -59,6 +62,10 @@ export function BottomNav() {
       onPress: () => router.navigate("/messages"),
       count: chatStats?.unreadMessages ?? 0,
     },
+    {
+      key: "menu",
+      onPress: () => navigation.dispatch(DrawerActions.openDrawer()),
+    },
   ];
 
   return (
@@ -80,9 +87,9 @@ export function BottomNav() {
         return (
           <Pressable
             key={item.key}
-            accessibilityRole="tab"
+            accessibilityRole={item.key === "menu" ? "button" : "tab"}
             accessibilityLabel={meta.label}
-            accessibilityState={{ selected }}
+            accessibilityState={item.key === "menu" ? undefined : { selected }}
             onPress={item.onPress}
             hitSlop={6}
             style={({ pressed }) => [

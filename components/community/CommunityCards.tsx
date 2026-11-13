@@ -2,9 +2,19 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { formatDistanceToNow } from "date-fns";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { useState } from "react";
+import { toast } from "sonner-native";
 import { useTheme } from "@/hooks/useTheme";
 import type { EventPost, LostFoundPost } from "@/types/community";
+import { mmkvStorage } from "@/utils/mmkvStorage";
 
 const frontendUrl =
   process.env.EXPO_PUBLIC_FRONTEND_URL || "https://willfinditt.com";
@@ -28,9 +38,39 @@ function sharePost(title: string, path: string) {
   });
 }
 
+function useCardSave(key: string) {
+  const [saved, setSaved] = useState(
+    () => mmkvStorage.getBoolean(key) ?? false,
+  );
+  const toggle = () => {
+    const next = !saved;
+    setSaved(next);
+    mmkvStorage.setBoolean(key, next);
+    toast.success(next ? "Saved to your list" : "Removed from saved");
+  };
+  return { saved, toggle };
+}
+
+function showCardMenu(
+  title: string,
+  path: string,
+  saved: boolean,
+  onToggleSave: () => void,
+) {
+  Alert.alert(title, "Choose an action", [
+    { text: "Share", onPress: () => sharePost(title, path) },
+    {
+      text: saved ? "Remove from saved" : "Save",
+      onPress: onToggleSave,
+    },
+    { text: "Cancel", style: "cancel" },
+  ]);
+}
+
 export function NoticeCard({ post }: { post: EventPost }) {
   const { colors } = useTheme();
   const cover = noticeCover(post);
+  const { saved, toggle } = useCardSave(`community:notice:save:${post.id}`);
 
   return (
     <Pressable
@@ -66,10 +106,12 @@ export function NoticeCard({ post }: { post: EventPost }) {
             </Text>
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Notice actions"
             hitSlop={10}
             onPress={(event) => {
               event.stopPropagation();
-              sharePost(post.title, `/notices/${post.id}`);
+              showCardMenu(post.title, `/notices/${post.id}`, saved, toggle);
             }}
           >
             <MaterialCommunityIcons
@@ -129,6 +171,7 @@ export function KindBadge({ kind }: { kind: LostFoundPost["kind"] }) {
 export function LostFoundCard({ post }: { post: LostFoundPost }) {
   const { colors } = useTheme();
   const cover = post.images.find((image) => image.url)?.url ?? undefined;
+  const { saved, toggle } = useCardSave(`community:lost-found:save:${post.id}`);
 
   return (
     <Pressable
@@ -167,10 +210,12 @@ export function LostFoundCard({ post }: { post: LostFoundPost }) {
             ) : null}
           </View>
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Lost and found actions"
             hitSlop={10}
             onPress={(event) => {
               event.stopPropagation();
-              sharePost(post.title, `/lost-found/${post.id}`);
+              showCardMenu(post.title, `/lost-found/${post.id}`, saved, toggle);
             }}
           >
             <MaterialCommunityIcons
