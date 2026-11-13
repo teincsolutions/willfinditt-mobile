@@ -112,6 +112,7 @@ export default function DatingDrawerScreen() {
   const isVerifiedAndActive =
     isAuthenticated &&
     kyc?.status === "APPROVED" &&
+    Boolean(profile?.photoUrl) &&
     (profile?.status === "ACTIVE" || profile?.status === "HIDDEN");
 
   return (

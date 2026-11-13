@@ -102,6 +102,7 @@ export function DatingHubSection() {
   const isVerifiedAndActive =
     isAuthenticated &&
     kycStatus === "APPROVED" &&
+    Boolean(myProfile?.photoUrl) &&
     (myProfile?.status === "ACTIVE" || myProfile?.status === "HIDDEN");
 
   const postsQuery = useDatingPosts(

@@ -176,6 +176,13 @@ export default function DatingProfileStep() {
       Alert.alert("About me is too long", "Keep it to 300 characters or less.");
       return;
     }
+    if (!photoAssetId && !profile?.photoUrl) {
+      Alert.alert(
+        "Public dating photo required",
+        "Add a public dating photo before saving your profile."
+      );
+      return;
+    }
 
     setSaving(true);
     try {
@@ -361,9 +368,12 @@ export default function DatingProfileStep() {
         {about.length}/300
       </Text>
 
-      <Text style={[styles.label, { color: colors.text }]}>
-        Public dating photo
-      </Text>
+      <View style={styles.requiredLabelRow}>
+        <Text style={[styles.label, { color: colors.text }]}>
+          Public dating photo
+        </Text>
+        <Text style={[styles.requiredMark, { color: colors.error }]}>*</Text>
+      </View>
       <View style={styles.photoRow}>
         <Pressable
           accessibilityRole="button"
@@ -402,8 +412,8 @@ export default function DatingProfileStep() {
       </View>
 
       <Text style={[styles.hint, { color: colors.textGray }]}>
-        Your photo is shown on your dating profile. You can change it later
-        before verification.
+        Required. Your photo is shown on your dating profile. You can change it
+        later before verification.
       </Text>
 
       <SearchableSelectModal
@@ -424,6 +434,8 @@ export default function DatingProfileStep() {
 const styles = StyleSheet.create({
   center: { paddingVertical: 40, alignItems: "center" },
   label: { fontSize: 14, fontWeight: "800", marginBottom: 8 },
+  requiredLabelRow: { flexDirection: "row", alignItems: "flex-start" },
+  requiredMark: { fontSize: 14, fontWeight: "800", marginLeft: 3, marginBottom: 8 },
   input: {
     minHeight: 50,
     borderWidth: 1,

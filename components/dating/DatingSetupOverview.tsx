@@ -211,7 +211,9 @@ export function DatingSetupOverview({
   const kycNeedsAction =
     kyc?.status === "REJECTED" || kyc?.status === "INFO_REQUESTED";
   const kycDone = Boolean(kyc) && !kycNeedsAction;
-  const profileDone = Boolean(profile);
+  // A public photo is required, so an existing profile without one still
+  // counts as incomplete setup.
+  const profileDone = Boolean(profile?.photoUrl);
   const activeStep: 1 | 2 | 3 | null = !kycDone
     ? 1
     : !profileDone
@@ -390,7 +392,7 @@ export function DatingSetupOverview({
             number={3}
             title="Create your dating profile"
             description="Add your dating details, photo and a short intro."
-            buttonLabel={profileDone ? "Edit Profile" : "Set Up Profile"}
+            buttonLabel={profile ? "Edit Profile" : "Set Up Profile"}
             active={activeStep === 3}
             done={profileDone}
             last
@@ -509,7 +511,9 @@ export function DatingSetupOverview({
           label={
             nextRoute
               ? activeStep === 3
-                ? "Create Dating Profile"
+                ? profile
+                  ? "Finish Dating Profile"
+                  : "Create Dating Profile"
                 : "Start Setup"
               : "Refresh Verification Status"
           }
