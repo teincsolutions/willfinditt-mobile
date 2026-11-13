@@ -27,6 +27,9 @@ export const useSections = () =>
     queryKey: ["community", "sections"],
     queryFn: communityService.sections,
     staleTime: 60_000,
+    // Feature flags gate whole screens (including Dating), so a cached
+    // snapshot must be refreshed whenever a gated screen mounts.
+    refetchOnMount: "always",
     retry: 2,
   });
 

@@ -208,11 +208,13 @@ export default function AuthScreen({
 
       const response = await loginAsync(loginData);
 
-      // Check if 2FA is required
-      if (response.requires2FA && response.user?.id) {
+      // Check if 2FA is required. The API returns `userId` for this branch
+      // rather than the full user object.
+      const twoFactorUserId = response.userId ?? response.user?.id;
+      if (response.requires2FA && twoFactorUserId) {
         router.push({
           pathname: "/verify-otp",
-          params: { userId: response.user.id, type: "2fa" },
+          params: { userId: twoFactorUserId, type: "2fa" },
         });
         return;
       }
@@ -239,8 +241,12 @@ export default function AuthScreen({
       }
     } catch (error: any) {
       console.log("Login error:", error.response?.data || error.message);
+      const serverMessage = error?.response?.data?.message;
+      const message = Array.isArray(serverMessage)
+        ? serverMessage.join(", ")
+        : serverMessage;
       toast.error(
-        error?.message ||
+        message ||
           loginError?.message ||
           "Login failed. Please check your credentials and try again.",
       );

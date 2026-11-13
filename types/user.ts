@@ -213,6 +213,9 @@ export interface AuthResponse {
   requires2FA?: boolean;
   requiresVerification?: boolean;
   message?: string;
+  /** Present instead of `user` when the API asks for a 2FA OTP. */
+  userId?: string;
+  phone?: string;
 }
 
 export interface SocialData {
