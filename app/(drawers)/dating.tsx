@@ -199,10 +199,14 @@ export default function DatingDrawerScreen() {
 
   // Submitted profiles can browse while they wait for review. Messaging and
   // posting only unlock once both the profile and identity check are approved.
+  const kycAllowsBrowsing =
+    Boolean(kyc) &&
+    kyc?.status !== "REJECTED" &&
+    (kyc?.status !== "APPROVED" || kyc?.isAdult === true);
   const canBrowse =
     isAuthenticated &&
     Boolean(profile) &&
-    kyc?.status === "APPROVED" &&
+    kycAllowsBrowsing &&
     profile?.status !== "REJECTED" &&
     profile?.status !== "SUSPENDED";
   const canInteract =
