@@ -84,12 +84,29 @@ export function CityPickerField({
               onPress={() => setStep("region")}
               style={[
                 styles.field,
-                { borderColor: colors.border, backgroundColor: colors.inputBg },
+                {
+                  borderColor: colors.border,
+                  backgroundColor: colors.inputBg,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                },
               ]}
             >
-              <Text style={{ color: value ? colors.text : colors.placeholder }}>
+              <Text
+                style={{
+                  flex: 1,
+                  color: value ? colors.text : colors.placeholder,
+                }}
+              >
                 {value?.name ?? "Choose region, then city"}
               </Text>
+              <MaterialCommunityIcons
+                name="chevron-down"
+                size={20}
+                color={colors.textGray}
+              />
             </Pressable>
             {value && (
               <Text

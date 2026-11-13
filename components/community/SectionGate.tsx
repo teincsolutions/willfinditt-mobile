@@ -14,9 +14,16 @@ import type { SectionKey } from "@/types/community";
 export function SectionGate({
   section,
   children,
+  showWhileLoading = false,
 }: {
   section: SectionKey;
   children: (ctx: { readOnly: boolean }) => ReactNode;
+  /**
+   * Render the screen while the flag request is still pending. The API still
+   * enforces the flag, so this only avoids a dead-end spinner when the flag
+   * endpoint is slow (for example the Dating rollout on a weak connection).
+   */
+  showWhileLoading?: boolean;
 }) {
   const { colors } = useTheme();
   const { isLoading, isError, refetch, state, bannerMessage } =
@@ -42,6 +49,13 @@ export function SectionGate({
   }
 
   if (isLoading) {
+    if (showWhileLoading) {
+      return (
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
+          {children({ readOnly: false })}
+        </View>
+      );
+    }
     return (
       <View style={styles.center}>
         <ActivityIndicator color={colors.primary} />

@@ -40,9 +40,17 @@ export function BottomNav() {
   const insets = useSafeAreaInsets();
   const { data: chatStats } = useChatStats(isAuthenticated);
   const { data: sections } = useSections();
-  const datingOpen =
-    sections?.find((section) => section.key === "dating")?.state === "ON";
-  const showDating = isAuthenticated && datingOpen;
+  const datingState = sections?.find(
+    (section) => section.key === "dating"
+  )?.state;
+  // Once flags load, only ON / READ_ONLY expose the tab. While the flag
+  // request is still pending (or could not be fetched) keep the tab visible
+  // so a server-side Dating rollout is never silently unreachable. The
+  // Dating screen's SectionGate still blocks content when the flag is OFF.
+  const showDating =
+    sections === undefined ||
+    datingState === "ON" ||
+    datingState === "READ_ONLY";
 
   const path = pathname.replace(/^\/\(drawers\)/, "").replace(/\/$/, "") || "/";
   const active: TabKey | null =

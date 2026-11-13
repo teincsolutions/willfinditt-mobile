@@ -157,11 +157,18 @@ export const datingService = {
   myKyc: async (): Promise<DatingKycState | null> =>
     (await api.get(`${V1}/dating/kyc/me`)).data.data,
 
-  uploadKycImage: async (photo: {
-    uri: string;
-    mimeType?: string | null;
-    fileName?: string | null;
-  }): Promise<{ key: string; url: string }> => {
+  uploadKycImage: async (
+    photo: {
+      uri: string;
+      mimeType?: string | null;
+      fileName?: string | null;
+    },
+    options?: {
+      /** 0..1 upload progress, when the platform reports a total size. */
+      onProgress?: (fraction: number) => void;
+      signal?: AbortSignal;
+    }
+  ): Promise<{ key: string; url: string }> => {
     const form = new FormData();
     form.append("file", {
       uri: photo.uri,
@@ -170,6 +177,17 @@ export const datingService = {
     } as unknown as Blob);
     const res = await api.post(`${V1}/dating/kyc/upload`, form, {
       headers: { "Content-Type": "multipart/form-data" },
+      signal: options?.signal,
+      // Never leave the face step stuck on an upload forever.
+      timeout: 45_000,
+      onUploadProgress: (event) => {
+        const fraction = event.total
+          ? event.loaded / event.total
+          : event.progress;
+        if (typeof fraction === "number" && Number.isFinite(fraction)) {
+          options?.onProgress?.(Math.max(0, Math.min(1, fraction)));
+        }
+      },
     });
     return res.data.data;
   },
