@@ -587,23 +587,30 @@ export function DatingHubSection({
         },
       ]}
     >
-      <TabButton
-        label="Discover"
-        active={tab === "discover"}
-        onPress={() => setTab("discover")}
-      />
-      <TabButton
-        label="Matches"
-        count={conversations.length}
-        active={tab === "matches"}
-        onPress={() => setTab("matches")}
-      />
-      <TabButton
-        label="Likes"
-        count={likedPosts.length}
-        active={tab === "likes"}
-        onPress={() => setTab("likes")}
-      />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ width: "100%" }}
+        contentContainerStyle={styles.tabRow}
+      >
+        <TabButton
+          label="Discover"
+          active={tab === "discover"}
+          onPress={() => setTab("discover")}
+        />
+        <TabButton
+          label="Matches"
+          count={conversations.length}
+          active={tab === "matches"}
+          onPress={() => setTab("matches")}
+        />
+        <TabButton
+          label="Likes"
+          count={likedPosts.length}
+          active={tab === "likes"}
+          onPress={() => setTab("likes")}
+        />
+      </ScrollView>
     </View>
   );
 
@@ -646,11 +653,14 @@ export function DatingHubSection({
 const styles = StyleSheet.create({
   stickyTabs: {
     width: "100%",
-    flexDirection: "row",
-    flexWrap: "nowrap",
     borderBottomWidth: StyleSheet.hairlineWidth,
     marginHorizontal: -20,
     paddingHorizontal: 20,
+  },
+  tabRow: {
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "stretch",
   },
   tab: {
     flex: 1,
