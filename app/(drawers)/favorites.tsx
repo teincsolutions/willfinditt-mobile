@@ -148,7 +148,7 @@ export default function FavoritesScreen() {
                 handleToggleSelection(item.id, selected)
               }
               onPress={() =>
-                router.push({ pathname: "/[adId]", params: { adId: item.id } })
+                router.push({ pathname: "/ads/[adId]", params: { adId: item.id } })
               }
               showFavoriteButton={false}
               onLongPress={()=>{
