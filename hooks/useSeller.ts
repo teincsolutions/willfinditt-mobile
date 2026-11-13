@@ -12,15 +12,19 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { toast } from "sonner-native";
+import { useAuth } from "@/hooks/useAuth";
 import { AD_QUERY_KEYS, AUTH_QUERY_KEYS, SELLER_QUERY_KEYS } from "./queryKeys";
 
 export const useMySeller = () => {
   const queryClient = useQueryClient();
+  const { isAuthenticated } = useAuth();
 
-  // Get my seller profile
+  // These endpoints need a session. The drawer mounts this hook on every
+  // screen, so never fire them for signed-out users.
   const mySellerProfileQuery = useQuery({
     queryKey: SELLER_QUERY_KEYS.SELLER_MY_PROFILE,
     queryFn: () => sellerService.getMySellerProfile(),
+    enabled: isAuthenticated,
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: true,
   });
@@ -29,6 +33,7 @@ export const useMySeller = () => {
   const mySellerStatsQuery = useQuery({
     queryKey: SELLER_QUERY_KEYS.SELLER_MY_STATS,
     queryFn: () => sellerService.getMySellerStats(),
+    enabled: isAuthenticated,
     staleTime: 2 * 60 * 1000, // 2 minutes
     gcTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: true,

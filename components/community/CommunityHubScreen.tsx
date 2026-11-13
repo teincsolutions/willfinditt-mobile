@@ -501,9 +501,10 @@ export default function CommunityHubScreen() {
         suggestions={searchSuggestions}
       />
 
-      <FlatList
-        style={{ flex: 1 }}
-        data={data}
+      <View style={{ flex: 1 }}>
+        <FlatList
+          style={{ flex: 1 }}
+          data={data}
         keyExtractor={(item) => item.id}
         contentContainerStyle={{
           paddingHorizontal: 20,
@@ -603,6 +604,7 @@ export default function CommunityHubScreen() {
           />
         </View>
       ) : null}
+      </View>
 
       {anyPosting && !readOnly ? (
         <Pressable

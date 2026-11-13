@@ -8,13 +8,16 @@ import {
 } from "@/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner-native";
+import { useAuth } from "@/hooks/useAuth";
 import { AD_QUERY_KEYS, SELLER_QUERY_KEYS } from "./queryKeys";
 
 // Get seller statistics
 export const useSellerStats = () => {
+  const { isAuthenticated } = useAuth();
   return useQuery<SellerStats>({
     queryKey: SELLER_QUERY_KEYS.SELLER_MY_STATS,
     queryFn: () => adService.getSellerStats(),
+    enabled: isAuthenticated,
     staleTime: 30000, // 30 seconds
   });
 };
