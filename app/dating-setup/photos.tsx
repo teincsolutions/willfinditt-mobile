@@ -157,9 +157,8 @@ export default function DatingPhotosStep() {
             Verification photos submitted
           </Text>
           <Text style={[styles.statusText, { color: colors.textGray }]}>
-            Your three face photos are stored in the private verification vault.
-            They are never shown to other users and are deleted 30 days after
-            review.
+            Your three face photos are kept private. They are never shown to
+            other users and are deleted 30 days after review.
           </Text>
           <View style={styles.statusMeta}>
             <Text style={[styles.statusMetaLabel, { color: colors.textGray }]}>

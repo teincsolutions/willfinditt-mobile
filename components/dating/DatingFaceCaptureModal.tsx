@@ -289,7 +289,7 @@ export function DatingFaceCaptureModal({
           <Text style={[styles.subtitle, { color: colors.textGray }]}>
             {phase === "capture"
               ? "Keep your face inside the oval. The camera will automatically take your front, left and right photos when your pose is correct."
-              : "Each photo uploads separately. Keep this screen open; you can retry any photo that fails."}
+              : "Keep this screen open while we save your photos. You can retry any photo that fails."}
           </Text>
         </View>
 

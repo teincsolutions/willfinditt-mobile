@@ -1,211 +1,268 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
+import { formatDistanceToNow } from "date-fns";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
-import { CityPickerField } from "@/components/community/CityPickerField";
-import { promptLogin } from "@/components/community/ContactButtons";
-import { ChoiceChips } from "@/components/community/FormField";
-import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner-native";
 import {
   useDatingConversations,
-  useDatingMessages,
   useDatingPosts,
-  useMyDatingKyc,
-  useMyDatingProfile,
-  useMyKey,
 } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
-import {
-  apiErrorMessage,
-  communityService,
-  datingService,
-} from "@/services/communityService";
+import { apiErrorMessage, datingService } from "@/services/communityService";
 import type {
   CityRef,
-  DatingDocumentType,
-  DatingGender,
+  DatingConversation,
   DatingLookingFor,
+  DatingMyProfile,
   DatingPost,
 } from "@/types/community";
 
-const DOC_OPTIONS: { value: DatingDocumentType; label: string }[] = [
-  { value: "NATIONAL_ID", label: "National ID (Ghana Card)" },
-  { value: "DRIVERS_LICENSE", label: "Driver's Licence" },
-  { value: "PASSPORT", label: "Passport" },
-];
+type DatingTab = "discover" | "matches" | "likes";
 
-type SubTab = "browse" | "new-post" | "inbox" | "profile";
+const ago = (iso: string) =>
+  formatDistanceToNow(new Date(iso), { addSuffix: true });
 
-export function DatingHubSection() {
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("") || "D";
+
+function TabButton({
+  label,
+  count,
+  active,
+  onPress,
+}: {
+  label: string;
+  count?: number;
+  active: boolean;
+  onPress: () => void;
+}) {
   const { colors } = useTheme();
-  const { isAuthenticated } = useAuth();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[styles.tab, active && { borderBottomColor: colors.primary }]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[
+          styles.tabLabel,
+          { color: active ? colors.primary : colors.textGray },
+        ]}
+      >
+        {label}
+      </Text>
+      {count && count > 0 ? (
+        <View style={[styles.countBadge, { backgroundColor: colors.primary }]}>
+          <Text style={styles.countText}>{count > 99 ? "99+" : count}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+function EmptyState({
+  icon,
+  title,
+  text,
+  action,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  title: string;
+  text: string;
+  action?: { label: string; onPress: () => void };
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.empty, { borderColor: colors.border }]}>
+      <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
+        <MaterialCommunityIcons name={icon} size={30} color={colors.primary} />
+      </View>
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.emptyText, { color: colors.textGray }]}>{text}</Text>
+      {action ? (
+        <Pressable
+          onPress={action.onPress}
+          style={[styles.smallButton, { backgroundColor: colors.primary }]}
+        >
+          <Text style={styles.smallButtonText}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function ProfileRow({
+  photoUrl,
+  name,
+  meta,
+  count,
+  star,
+  onPress,
+}: {
+  photoUrl?: string | null;
+  name: string;
+  meta: string;
+  count?: number;
+  star?: boolean;
+  onPress: () => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      style={[
+        styles.row,
+        { backgroundColor: colors.background, borderColor: colors.border },
+      ]}
+    >
+      <View style={[styles.rowPhoto, { backgroundColor: colors.primaryLight }]}>
+        {photoUrl ? (
+          <Image
+            source={{ uri: photoUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+          />
+        ) : (
+          <Text style={[styles.rowPhotoText, { color: colors.primary }]}>
+            {initials(name)}
+          </Text>
+        )}
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={[styles.rowName, { color: colors.text }]} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text style={[styles.rowMeta, { color: colors.textGray }]} numberOfLines={1}>
+          {meta}
+        </Text>
+      </View>
+      {typeof count === "number" && count > 0 ? (
+        <View style={[styles.rowBadge, { backgroundColor: colors.primary }]}>
+          <Text style={styles.rowBadgeText}>{count > 9 ? "9+" : count}</Text>
+        </View>
+      ) : null}
+      {star ? (
+        <MaterialCommunityIcons name="star" size={20} color={colors.warning} />
+      ) : null}
+      <MaterialCommunityIcons
+        name="chevron-right"
+        size={22}
+        color={colors.textLightGray}
+      />
+    </Pressable>
+  );
+}
+
+export function DatingHubSection({
+  profile,
+  city,
+  showMe,
+  canInteract,
+  bottomPadding,
+}: {
+  profile: DatingMyProfile;
+  city: CityRef | null;
+  showMe: DatingLookingFor;
+  canInteract: boolean;
+  bottomPadding: number;
+}) {
+  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const myKey = useMyKey();
-
-  const kycQuery = useMyDatingKyc(isAuthenticated);
-  const profileQuery = useMyDatingProfile(isAuthenticated);
-
-  const [subTab, setSubTab] = useState<SubTab>("browse");
-
-  // Filters
-  const [filterGender, setFilterGender] = useState<DatingGender | "ALL">("ALL");
-  const [filterLookingFor, setFilterLookingFor] = useState<
-    DatingLookingFor | "ALL"
-  >("ALL");
-  const [filterCity, setFilterCity] = useState<CityRef | null>(null);
-
-  // KYC 3-step wizard state
-  const [kycStep, setKycStep] = useState<1 | 2 | 3>(1);
-  const [docType, setDocType] = useState<DatingDocumentType>("NATIONAL_ID");
-  const [docNumber, setDocNumber] = useState("");
-  const [consent, setConsent] = useState(false);
-  const [documentKey, setDocumentKey] = useState("");
-  const [faceKeys, setFaceKeys] = useState<[string, string, string]>([
-    "",
-    "",
-    "",
-  ]);
-  const [kycBusy, setKycBusy] = useState(false);
-
-  // Profile setup state
-  const [nickname, setNickname] = useState("");
-  const [birthYear, setBirthYear] = useState("1996");
-  const [gender, setGender] = useState<DatingGender>("MAN");
-  const [lookingFor, setLookingFor] = useState<DatingLookingFor>("WOMAN");
-  const [about, setAbout] = useState("");
-  const [profileCity, setProfileCity] = useState<CityRef | null>(null);
-  const [photoAssetId, setPhotoAssetId] = useState<string | null>(null);
-  const [profileBusy, setProfileBusy] = useState(false);
-
-  // New introduction post state
+  const [tab, setTab] = useState<DatingTab>("discover");
+  const [index, setIndex] = useState(0);
+  const [likedPosts, setLikedPosts] = useState<DatingPost[]>([]);
+  const [superLiked, setSuperLiked] = useState<Set<string>>(new Set());
+  const [showComposer, setShowComposer] = useState(false);
   const [postTitle, setPostTitle] = useState("");
   const [postBody, setPostBody] = useState("");
   const [postBusy, setPostBusy] = useState(false);
 
-  // Encrypted Inbox state
-  const [activeConvId, setActiveConvId] = useState<string | null>(null);
-  const [draftMsg, setDraftMsg] = useState("");
-  const [chatBusy, setChatBusy] = useState(false);
-
-  const kycRecord = kycQuery.data ?? null;
-  const kycStatus = kycRecord?.status ?? "NOT_STARTED";
-  const myProfile = profileQuery.data ?? null;
-  const isVerifiedAndActive =
-    isAuthenticated &&
-    kycStatus === "APPROVED" &&
-    Boolean(myProfile?.photoUrl) &&
-    (myProfile?.status === "ACTIVE" || myProfile?.status === "HIDDEN");
-
+  const targetGender = showMe === "ANYONE" ? undefined : showMe;
   const postsQuery = useDatingPosts(
-    {
-      gender: filterGender === "ALL" ? undefined : filterGender,
-      lookingFor: filterLookingFor === "ALL" ? undefined : filterLookingFor,
-      city: filterCity?.id,
-    },
-    isVerifiedAndActive && subTab === "browse"
+    { gender: targetGender, city: city?.id },
+    true
   );
+  const conversationsQuery = useDatingConversations(canInteract);
+  const conversations = conversationsQuery.data ?? [];
 
-  const conversationsQuery = useDatingConversations(
-    isVerifiedAndActive && subTab === "inbox"
-  );
-  const messagesQuery = useDatingMessages(
-    activeConvId,
-    isVerifiedAndActive && subTab === "inbox"
-  );
+  const posts = (
+    postsQuery.data?.pages.flatMap((page) => page.items) ?? []
+  ).filter((post) => {
+    if (post.profile.id === profile.id) return false;
+    if (showMe !== "ANYONE" && post.profile.gender !== showMe) return false;
+    return (
+      post.profile.lookingFor === "ANYONE" ||
+      post.profile.lookingFor === profile.gender
+    );
+  });
 
-  const pickAndUploadKycPhoto = async (onKey: (key: string) => void) => {
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.85,
+  const current = posts[index] ?? null;
+  const caughtUp = posts.length > 0 && index >= posts.length;
+
+  useEffect(() => {
+    setIndex(0);
+  }, [city?.id, showMe]);
+
+  const advance = () => setIndex((value) => Math.min(value + 1, posts.length));
+  const rewind = () => setIndex((value) => Math.max(0, value - 1));
+
+  const openChat = (conversationId: string) =>
+    router.push({
+      pathname: "/chats/dating/[conversationId]",
+      params: { conversationId },
     });
-    if (res.canceled || !res.assets[0]) return;
-    setKycBusy(true);
+
+  const startChat = async (post: DatingPost) => {
     try {
-      const asset = res.assets[0];
-      const { key } = await datingService.uploadKycImage({
-        uri: asset.uri,
-        mimeType: asset.mimeType,
-        fileName: asset.fileName,
+      const conversation = await datingService.startConversation(post.id);
+      await queryClient.invalidateQueries({
+        queryKey: ["community", "dating", "conversations"],
       });
-      onKey(key);
-    } catch (err) {
-      Alert.alert(
-        "Upload failed",
-        apiErrorMessage(err, "Could not upload verification photo")
-      );
-    } finally {
-      setKycBusy(false);
+      openChat(conversation.id);
+    } catch (error) {
+      Alert.alert("Could not start chat", apiErrorMessage(error, "Please try again."));
     }
   };
 
-  const handleSubmitKyc = async () => {
-    setKycBusy(true);
-    try {
-      await datingService.submitKyc({
-        consent,
-        documentType: docType,
-        documentNumber: docNumber.trim(),
-        documentKey,
-        faceKeys,
-      });
-      await queryClient.invalidateQueries({
-        queryKey: [...myKey, "dating-kyc"],
-      });
-      Alert.alert(
-        "Submitted",
-        "Your ID and 3 face verification photos are now in the review queue."
-      );
-    } catch (err) {
-      Alert.alert(
-        "Could not submit KYC",
-        apiErrorMessage(err, "Please check your details and try again.")
-      );
-    } finally {
-      setKycBusy(false);
+  const like = (post: DatingPost, superLike = false) => {
+    setLikedPosts((previous) =>
+      previous.some((item) => item.id === post.id)
+        ? previous
+        : [post, ...previous]
+    );
+    if (superLike) {
+      setSuperLiked((previous) => new Set(previous).add(post.id));
     }
-  };
-
-  const handleSaveProfile = async () => {
-    setProfileBusy(true);
-    try {
-      const payload = {
-        nickname: nickname.trim() || myProfile?.nickname || "",
-        birthYear: Number(birthYear || myProfile?.birthYear || 1996),
-        gender,
-        lookingFor,
-        about: about.trim() || null,
-        cityId: profileCity?.id ?? null,
-        ...(photoAssetId ? { photoAssetId } : {}),
-      };
-      if (myProfile) {
-        await datingService.updateProfile(payload);
-      } else {
-        await datingService.createProfile(payload);
-      }
-      await queryClient.invalidateQueries({
-        queryKey: [...myKey, "dating-profile"],
-      });
-      Alert.alert("Saved", "Your pseudonymous dating profile has been saved.");
-    } catch (err) {
-      Alert.alert(
-        "Could not save profile",
-        apiErrorMessage(err, "Please check your nickname and try again.")
-      );
-    } finally {
-      setProfileBusy(false);
-    }
+    advance();
   };
 
   const handleCreatePost = async () => {
+    if (postTitle.trim().length < 3) {
+      Alert.alert("Add a headline", "Your introduction needs a short headline.");
+      return;
+    }
+    if (postBody.trim().length < 10) {
+      Alert.alert("Add a little more", "Write at least 10 characters about yourself.");
+      return;
+    }
     setPostBusy(true);
     try {
       await datingService.createPost({
@@ -214,861 +271,570 @@ export function DatingHubSection() {
       });
       setPostTitle("");
       setPostBody("");
+      setShowComposer(false);
       await queryClient.invalidateQueries({
         queryKey: ["community", "dating", "posts"],
       });
-      setSubTab("browse");
-    } catch (err) {
+      toast.success("Introduction shared");
+    } catch (error) {
       Alert.alert(
-        "Could not publish",
-        apiErrorMessage(err, "Please check your introduction and try again.")
+        "Could not share introduction",
+        apiErrorMessage(error, "Please check your introduction and try again.")
       );
     } finally {
       setPostBusy(false);
     }
   };
 
-  const handleStartChat = async (post: DatingPost) => {
-    try {
-      const conv = await datingService.startConversation(post.id);
-      await queryClient.invalidateQueries({
-        queryKey: [...myKey, "dating-conversations"],
-      });
-      setActiveConvId(conv.id);
-      setSubTab("inbox");
-    } catch (err) {
-      Alert.alert(
-        "Could not start chat",
-        apiErrorMessage(err, "Please try again.")
-      );
-    }
-  };
-
-  const handleSelectConversation = async (convId: string) => {
-    setActiveConvId(convId);
-    try {
-      await datingService.markRead(convId);
-      await queryClient.invalidateQueries({
-        queryKey: [...myKey, "dating-conversations"],
-      });
-    } catch {
-      // Non-fatal
-    }
-  };
-
-  const handleSendMessage = async () => {
-    if (!activeConvId || !draftMsg.trim()) return;
-    setChatBusy(true);
-    try {
-      await datingService.sendMessage(activeConvId, {
-        type: "TEXT",
-        text: draftMsg.trim(),
-      });
-      setDraftMsg("");
-      await queryClient.invalidateQueries({
-        queryKey: [...myKey, "dating-messages", activeConvId],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: [...myKey, "dating-conversations"],
-      });
-    } catch (err) {
-      Alert.alert(
-        "Could not send",
-        apiErrorMessage(err, "Please try again.")
-      );
-    } finally {
-      setChatBusy(false);
-    }
-  };
-
-  if (!isAuthenticated) {
-    return (
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.backgroundPrimary, borderColor: colors.border },
-        ]}
-      >
-        <Text style={[styles.badge, { color: colors.primary }]}>
-          ID-VERIFIED &amp; PRIVATE
-        </Text>
-        <Text style={[styles.title, { color: colors.text }]}>
-          Love &amp; Dating on Willfinditt
-        </Text>
-        <Text style={[styles.body, { color: colors.textGray }]}>
-          Every member verifies their identity with a government ID and three
-          live face checks before joining. Your real name, phone number, and
-          marketplace ads are never shown on your dating profile.
-        </Text>
-        <Pressable
-          onPress={promptLogin}
-          style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-        >
-          <Text style={styles.primaryBtnText}>Sign in to continue</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
-  if (!isVerifiedAndActive) {
-    return (
-      <View style={{ gap: 16, paddingBottom: 24 }}>
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundPrimary, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.badge, { color: colors.primary }]}>
-            KYC STATUS: {kycStatus.replace(/_/g, " ")}
-          </Text>
-          <Text style={[styles.title, { color: colors.text }]}>
-            Complete your private Dating verification
-          </Text>
-          <Text style={[styles.body, { color: colors.textGray }]}>
-            Your ID and 3 face verification photos are kept in a private vault,
-            never shown to other users, and automatically deleted 30 days after
-            review.
-          </Text>
-
-          {kycRecord?.infoRequestMessage || kycRecord?.decisionReason ? (
-            <Text style={{ color: colors.error, marginTop: 8, fontSize: 13 }}>
-              Note from reviewer:{" "}
-              {kycRecord.infoRequestMessage || kycRecord.decisionReason}
-            </Text>
-          ) : null}
-
-          {kycStatus === "PENDING" ? (
-            <Text
-              style={{
-                color: colors.text,
-                marginTop: 12,
-                fontWeight: "600",
-                fontSize: 13,
-              }}
-            >
-              Your KYC photos have been submitted and are waiting for moderator
-              review. Set up your dating nickname below so your profile activates
-              automatically on approval.
-            </Text>
-          ) : kycStatus !== "APPROVED" ? (
-            <View style={{ marginTop: 14, gap: 12 }}>
-              <ChoiceChips
-                options={[
-                  { value: "1", label: "1. ID & Consent" },
-                  { value: "2", label: "2. ID Photo" },
-                  { value: "3", label: "3. Three Face Checks" },
-                ]}
-                value={String(kycStep)}
-                onChange={(v) => setKycStep(Number(v) as 1 | 2 | 3)}
-              />
-
-              {kycStep === 1 ? (
-                <View style={{ gap: 10 }}>
-                  <ChoiceChips
-                    options={DOC_OPTIONS}
-                    value={docType}
-                    onChange={setDocType}
-                  />
-                  <TextInput
-                    value={docNumber}
-                    onChangeText={setDocNumber}
-                    placeholder="Document number (e.g. GHA-123456789-0)"
-                    placeholderTextColor={colors.textGray}
-                    style={[
-                      styles.input,
-                      { color: colors.text, borderColor: colors.border },
-                    ]}
-                  />
-                  <Pressable
-                    onPress={() => setConsent((v) => !v)}
-                    style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                  >
-                    <Text
-                      style={{
-                        color: consent ? colors.primary : colors.textGray,
-                        fontWeight: "700",
-                      }}
-                    >
-                      {consent ? "[✓]" : "[ ]"} I consent to ID &amp; 3-photo
-                      face verification (deleted 30 days after review)
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={docNumber.trim().length < 5 || !consent}
-                    onPress={() => setKycStep(2)}
-                    style={[
-                      styles.primaryBtn,
-                      {
-                        backgroundColor: colors.primary,
-                        opacity: docNumber.trim().length < 5 || !consent ? 0.5 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      Next: Upload ID Photo
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : kycStep === 2 ? (
-                <View style={{ gap: 10 }}>
-                  <Pressable
-                    onPress={() => pickAndUploadKycPhoto(setDocumentKey)}
-                    style={[
-                      styles.secondaryBtn,
-                      { borderColor: colors.border },
-                    ]}
-                  >
-                    <Text style={{ color: colors.text, fontWeight: "700" }}>
-                      {documentKey
-                        ? "✓ ID Document Photo Uploaded"
-                        : "Select ID Document Photo (Required)"}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    disabled={!documentKey || kycBusy}
-                    onPress={() => setKycStep(3)}
-                    style={[
-                      styles.primaryBtn,
-                      {
-                        backgroundColor: colors.primary,
-                        opacity: !documentKey || kycBusy ? 0.5 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      Next: Three Face Photos
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <View style={{ gap: 10 }}>
-                  {[
-                    "1. Straight-on face photo",
-                    "2. Slight head turn (left/right)",
-                    "3. Clear selfie in good light",
-                  ].map((label, idx) => (
-                    <Pressable
-                      key={label}
-                      onPress={() =>
-                        pickAndUploadKycPhoto((key) =>
-                          setFaceKeys((prev) => {
-                            const next: [string, string, string] = [
-                              ...prev,
-                            ] as [string, string, string];
-                            next[idx] = key;
-                            return next;
-                          })
-                        )
-                      }
-                      style={[
-                        styles.secondaryBtn,
-                        { borderColor: colors.border },
-                      ]}
-                    >
-                      <Text style={{ color: colors.text, fontWeight: "700" }}>
-                        {faceKeys[idx] ? `✓ ${label} Uploaded` : `Pick ${label}`}
-                      </Text>
-                    </Pressable>
-                  ))}
-                  <Pressable
-                    disabled={
-                      kycBusy ||
-                      !documentKey ||
-                      !faceKeys[0] ||
-                      !faceKeys[1] ||
-                      !faceKeys[2]
-                    }
-                    onPress={handleSubmitKyc}
-                    style={[
-                      styles.primaryBtn,
-                      {
-                        backgroundColor: colors.primary,
-                        opacity:
-                          kycBusy ||
-                          !documentKey ||
-                          !faceKeys[0] ||
-                          !faceKeys[1] ||
-                          !faceKeys[2]
-                            ? 0.5
-                            : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={styles.primaryBtnText}>
-                      {kycBusy ? "Submitting…" : "Submit KYC Verification"}
-                    </Text>
-                  </Pressable>
-                </View>
-              )}
-            </View>
-          ) : null}
-        </View>
-
-        {/* Pseudonymous Profile Card */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundPrimary, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.title, { color: colors.text }]}>
-            Your Pseudonymous Dating Profile
-          </Text>
-          <Text style={[styles.body, { color: colors.textGray }]}>
-            Choose a nickname distinct from your real name.
-          </Text>
-
-          <View style={{ marginTop: 12, gap: 10 }}>
-            <TextInput
-              value={nickname || myProfile?.nickname || ""}
-              onChangeText={setNickname}
-              placeholder="Dating nickname (e.g. SunnyAma)"
-              placeholderTextColor={colors.textGray}
-              style={[
-                styles.input,
-                { color: colors.text, borderColor: colors.border },
-              ]}
-            />
-            <TextInput
-              value={birthYear || String(myProfile?.birthYear ?? "1996")}
-              onChangeText={setBirthYear}
-              keyboardType="number-pad"
-              placeholder="Birth year (18+, never shown publicly)"
-              placeholderTextColor={colors.textGray}
-              style={[
-                styles.input,
-                { color: colors.text, borderColor: colors.border },
-              ]}
-            />
-            <ChoiceChips
-              options={[
-                { value: "MAN" as const, label: "I am a Man" },
-                { value: "WOMAN" as const, label: "I am a Woman" },
-              ]}
-              value={gender}
-              onChange={setGender}
-            />
-            <ChoiceChips
-              options={[
-                { value: "WOMAN" as const, label: "Looking for a woman" },
-                { value: "MAN" as const, label: "Looking for a man" },
-                { value: "ANYONE" as const, label: "Anyone" },
-              ]}
-              value={lookingFor}
-              onChange={setLookingFor}
-            />
-            <CityPickerField
-              value={profileCity}
-              onChange={setProfileCity}
-              label="City (optional)"
-            />
-            <TextInput
-              value={about || myProfile?.about || ""}
-              onChangeText={setAbout}
-              multiline
-              placeholder="Short intro about your interests and values…"
-              placeholderTextColor={colors.textGray}
-              style={[
-                styles.input,
-                {
-                  color: colors.text,
-                  borderColor: colors.border,
-                  minHeight: 72,
-                },
-              ]}
-            />
-            <Pressable
-              onPress={async () => {
-                const res = await ImagePicker.launchImageLibraryAsync({
-                  mediaTypes: ImagePicker.MediaTypeOptions.Images,
-                  quality: 0.85,
-                });
-                if (res.canceled || !res.assets[0]) return;
-                try {
-                  const uploaded = await communityService.uploadImage({
-                    uri: res.assets[0].uri,
-                    mimeType: res.assets[0].mimeType,
-                    fileName: res.assets[0].fileName,
-                  });
-                  setPhotoAssetId(uploaded.assetId);
-                } catch (err) {
-                  Alert.alert(
-                    "Upload failed",
-                    apiErrorMessage(err, "Could not upload profile photo")
-                  );
-                }
-              }}
-              style={[styles.secondaryBtn, { borderColor: colors.border }]}
-            >
-              <Text style={{ color: colors.text, fontWeight: "700" }}>
-                {photoAssetId || myProfile?.photoUrl
-                  ? "✓ Public Dating Photo Attached"
-                  : "Pick Public Dating Photo"}
-              </Text>
-            </Pressable>
-            <Pressable
-              disabled={profileBusy}
-              onPress={handleSaveProfile}
-              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-            >
-              <Text style={styles.primaryBtnText}>
-                {profileBusy ? "Saving…" : "Save Dating Profile"}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    );
-  }
-
-  const posts = postsQuery.data?.pages.flatMap((p) => p.items) ?? [];
-  const conversations = conversationsQuery.data ?? [];
-  const messages = [
-    ...(messagesQuery.data?.pages.flatMap((p) => p.items) ?? []),
-  ].reverse();
-
-  return (
+  const discover = (
     <View style={{ gap: 12 }}>
-      <ChoiceChips
-        options={[
-          { value: "browse" as const, label: "Browse" },
-          { value: "new-post" as const, label: "Post Intro" },
-          { value: "inbox" as const, label: "Encrypted Inbox" },
-          { value: "profile" as const, label: `My Profile (${myProfile.nickname})` },
-        ]}
-        value={subTab}
-        onChange={setSubTab}
-      />
-
-      {subTab === "browse" ? (
-        <View style={{ gap: 10 }}>
-          <ChoiceChips
-            options={[
-              { value: "ALL" as const, label: "All" },
-              { value: "WOMAN" as const, label: "Women" },
-              { value: "MAN" as const, label: "Men" },
+      {canInteract ? (
+        <View style={styles.composerTriggerRow}>
+          <Pressable
+            onPress={() => setShowComposer((value) => !value)}
+            style={[
+              styles.shareButton,
+              {
+                backgroundColor: showComposer ? colors.primaryLight : colors.background,
+                borderColor: showComposer ? colors.primary : colors.border,
+              },
             ]}
-            value={filterGender}
-            onChange={setFilterGender}
-          />
-          <ChoiceChips
-            options={[
-              { value: "ALL" as const, label: "Looking for: Any" },
-              { value: "WOMAN" as const, label: "Seeking a woman" },
-              { value: "MAN" as const, label: "Seeking a man" },
-              { value: "ANYONE" as const, label: "Open to anyone" },
-            ]}
-            value={filterLookingFor}
-            onChange={setFilterLookingFor}
-          />
-          <CityPickerField
-            value={filterCity}
-            onChange={setFilterCity}
-            label="Filter by city"
-          />
-
-          {postsQuery.isLoading ? (
-            <ActivityIndicator color={colors.primary} style={{ marginTop: 20 }} />
-          ) : !posts.length ? (
-            <View
-              style={[
-                styles.card,
-                { backgroundColor: colors.backgroundPrimary, borderColor: colors.border },
-              ]}
-            >
-              <Text style={[styles.title, { color: colors.text }]}>
-                No dating introductions yet
-              </Text>
-              <Text style={[styles.body, { color: colors.textGray }]}>
-                Be the first to share an introduction.
-              </Text>
-            </View>
-          ) : (
-            posts.map((post) => (
-              <View
-                key={post.id}
-                style={[
-                  styles.card,
-                  { backgroundColor: colors.backgroundPrimary, borderColor: colors.border },
-                ]}
-              >
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  {post.profile.photoUrl ? (
-                    <Image
-                      source={{ uri: post.profile.photoUrl }}
-                      style={{ width: 48, height: 48, borderRadius: 24 }}
-                      contentFit="cover"
-                    />
-                  ) : null}
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontWeight: "800", color: colors.text }}>
-                      {post.profile.nickname}, {post.profile.age}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: colors.textGray }}>
-                      {post.profile.gender === "WOMAN" ? "Woman" : "Man"}
-                      {post.city ? ` · ${post.city.name}` : ""}
-                    </Text>
-                  </View>
-                </View>
-                <Text
-                  style={{
-                    fontWeight: "700",
-                    color: colors.text,
-                    marginTop: 10,
-                    fontSize: 15,
-                  }}
-                >
-                  {post.title}
-                </Text>
-                <Text
-                  style={{
-                    color: colors.textGray,
-                    marginTop: 4,
-                    lineHeight: 20,
-                  }}
-                >
-                  {post.body}
-                </Text>
-                <Pressable
-                  onPress={() => handleStartChat(post)}
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.primary, marginTop: 12 },
-                  ]}
-                >
-                  <Text style={styles.primaryBtnText}>Message Privately</Text>
-                </Pressable>
-              </View>
-            ))
-          )}
+          >
+            <MaterialCommunityIcons
+              name={showComposer ? "close" : "plus"}
+              size={17}
+              color={colors.primary}
+            />
+            <Text style={[styles.shareButtonText, { color: colors.primary }]}>
+              {showComposer ? "Cancel" : "Share intro"}
+            </Text>
+          </Pressable>
         </View>
-      ) : subTab === "new-post" ? (
+      ) : null}
+
+      {showComposer && canInteract ? (
         <View
           style={[
-            styles.card,
-            { backgroundColor: colors.backgroundPrimary, borderColor: colors.border, gap: 10 },
+            styles.composer,
+            { backgroundColor: colors.background, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.title, { color: colors.text }]}>
-            Post a Dating Introduction
+          <Text style={[styles.composerTitle, { color: colors.text }]}>
+            Share an introduction
           </Text>
           <TextInput
             value={postTitle}
             onChangeText={setPostTitle}
-            placeholder="Headline (3–120 chars)"
-            placeholderTextColor={colors.textGray}
-            style={[
-              styles.input,
-              { color: colors.text, borderColor: colors.border },
-            ]}
+            placeholder="Headline"
+            placeholderTextColor={colors.placeholder}
+            maxLength={120}
+            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
           />
           <TextInput
             value={postBody}
             onChangeText={setPostBody}
             multiline
-            placeholder="Introduce yourself and who you would like to meet (10+ chars)…"
-            placeholderTextColor={colors.textGray}
+            textAlignVertical="top"
+            placeholder="A short introduction…"
+            placeholderTextColor={colors.placeholder}
+            maxLength={500}
             style={[
               styles.input,
-              { color: colors.text, borderColor: colors.border, minHeight: 100 },
+              styles.textArea,
+              { color: colors.text, borderColor: colors.border },
             ]}
           />
           <Pressable
             disabled={postBusy}
-            onPress={handleCreatePost}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+            onPress={() => void handleCreatePost()}
+            style={[styles.primaryButton, { backgroundColor: colors.primary }]}
           >
-            <Text style={styles.primaryBtnText}>
-              {postBusy ? "Publishing…" : "Publish Introduction"}
-            </Text>
+            {postBusy ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.primaryButtonText}>Share introduction</Text>
+            )}
           </Pressable>
         </View>
-      ) : subTab === "inbox" ? (
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundPrimary, borderColor: colors.border, gap: 10 },
-          ]}
-        >
-          <Text style={[styles.title, { color: colors.text }]}>
-            Encrypted Dating Inbox
-          </Text>
-          <Text style={{ fontSize: 12, color: colors.textGray }}>
-            Separate from marketplace messages. Protected with AES-256-GCM
-            per-conversation keys.
-          </Text>
+      ) : null}
 
-          {!activeConvId ? (
-            conversations.length === 0 ? (
-              <Text style={{ color: colors.textGray, marginTop: 8 }}>
-                No conversations yet.
-              </Text>
-            ) : (
-              conversations.map((c) => (
-                <Pressable
-                  key={c.id}
-                  onPress={() => handleSelectConversation(c.id)}
-                  style={[
-                    styles.secondaryBtn,
-                    {
-                      borderColor: colors.border,
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                    },
-                  ]}
-                >
-                  <Text style={{ color: colors.text, fontWeight: "700" }}>
-                    {c.peerProfile?.nickname ?? "Dating member"}
-                  </Text>
-                  {c.unreadCount > 0 ? (
-                    <Text style={{ color: colors.primary, fontWeight: "800" }}>
-                      {c.unreadCount} new
-                    </Text>
-                  ) : null}
-                </Pressable>
-              ))
-            )
-          ) : (
-            <View style={{ gap: 10 }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: 8,
-                }}
-              >
-                <Pressable onPress={() => setActiveConvId(null)}>
-                  <Text style={{ color: colors.primary, fontWeight: "700" }}>
-                    ← All conversations
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() =>
-                    datingService
-                      .sharePhone(activeConvId)
-                      .then(() =>
-                        queryClient.invalidateQueries({
-                          queryKey: [...myKey, "dating-messages", activeConvId],
-                        })
-                      )
-                      .catch((err) =>
-                        Alert.alert(
-                          "Could not share phone",
-                          apiErrorMessage(err, "Add a phone to your account first.")
-                        )
-                      )
-                  }
-                >
-                  <Text style={{ color: colors.primary, fontWeight: "700" }}>
-                    Share my number
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() =>
-                    Alert.alert(
-                      "Delete & shred key?",
-                      "Destroys the conversation encryption key immediately.",
-                      [
-                        { text: "Cancel", style: "cancel" },
-                        {
-                          text: "Delete",
-                          style: "destructive",
-                          onPress: async () => {
-                            await datingService.deleteConversation(activeConvId);
-                            setActiveConvId(null);
-                            await queryClient.invalidateQueries({
-                              queryKey: [...myKey, "dating-conversations"],
-                            });
-                          },
-                        },
-                      ]
-                    )
-                  }
-                >
-                  <Text style={{ color: colors.error, fontWeight: "700" }}>
-                    Delete &amp; shred key
-                  </Text>
-                </Pressable>
-              </View>
-
-              {messages.map((m) => (
-                <View
-                  key={m.id}
-                  style={{
-                    alignSelf: m.isMine ? "flex-end" : "flex-start",
-                    backgroundColor: m.isMine
-                      ? colors.primary
-                      : colors.backgroundGray,
-                    padding: 10,
-                    borderRadius: 12,
-                    maxWidth: "82%",
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: m.isMine ? "#fff" : colors.text,
-                    }}
-                  >
-                    {m.type === "PHONE_SHARE"
-                      ? `Shared phone: ${m.text}`
-                      : m.text}
-                  </Text>
-                  {!m.isMine ? (
-                    <Pressable
-                      onPress={() =>
-                        datingService
-                          .reportMessage(
-                            activeConvId,
-                            m.id,
-                            "Reported from mobile dating inbox"
-                          )
-                          .then(() => {
-                            queryClient.invalidateQueries({
-                              queryKey: [
-                                ...myKey,
-                                "dating-messages",
-                                activeConvId,
-                              ],
-                            });
-                            Alert.alert(
-                              "Reported",
-                              "Sent to safety moderators."
-                            );
-                          })
-                      }
-                    >
-                      <Text
-                        style={{
-                          fontSize: 10,
-                          color: colors.error,
-                          marginTop: 4,
-                        }}
-                      >
-                        Report
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ))}
-
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <TextInput
-                  value={draftMsg}
-                  onChangeText={setDraftMsg}
-                  placeholder="Encrypted message…"
-                  placeholderTextColor={colors.textGray}
-                  style={[
-                    styles.input,
-                    { flex: 1, color: colors.text, borderColor: colors.border },
-                  ]}
-                />
-                <Pressable
-                  disabled={chatBusy || !draftMsg.trim()}
-                  onPress={handleSendMessage}
-                  style={[
-                    styles.primaryBtn,
-                    { backgroundColor: colors.primary, marginTop: 0 },
-                  ]}
-                >
-                  <Text style={styles.primaryBtnText}>Send</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </View>
+      {postsQuery.isLoading ? (
+        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+      ) : postsQuery.isError ? (
+        <EmptyState
+          icon="cloud-alert-outline"
+          title="Could not load profiles"
+          text="Check your connection and try again."
+          action={{ label: "Try again", onPress: () => void postsQuery.refetch() }}
+        />
+      ) : caughtUp ? (
+        <EmptyState
+          icon="check-circle-outline"
+          title="You're all caught up"
+          text="You've seen everyone who matches your preferences for now."
+          action={{ label: "Start over", onPress: () => setIndex(0) }}
+        />
+      ) : !current ? (
+        <EmptyState
+          icon="heart-outline"
+          title="No profiles yet"
+          text={
+            city
+              ? `No profiles in ${city.name} match your preferences yet.`
+              : "No profiles match your preferences yet. Check back soon."
+          }
+        />
       ) : (
         <View
           style={[
-            styles.card,
-            { backgroundColor: colors.backgroundPrimary, borderColor: colors.border, gap: 10 },
+            styles.bigCard,
+            { backgroundColor: colors.backgroundGray, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.title, { color: colors.text }]}>
-            {myProfile.nickname}, {myProfile.age}
-          </Text>
-          <Text style={{ color: colors.textGray }}>
-            {myProfile.about || "No about text set."}
-          </Text>
-          <Pressable
-            onPress={() =>
-              Alert.alert(
-                "Delete Dating Profile?",
-                "Removes your dating profile, posts, and shreds all dating chat keys.",
-                [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Delete",
-                    style: "destructive",
-                    onPress: async () => {
-                      await datingService.deleteProfile();
-                      await queryClient.invalidateQueries({
-                        queryKey: [...myKey, "dating-profile"],
-                      });
-                    },
-                  },
-                ]
-              )
-            }
-            style={[styles.secondaryBtn, { borderColor: colors.error }]}
+          {current.profile.photoUrl ? (
+            <Image
+              source={{ uri: current.profile.photoUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+            />
+          ) : (
+            <View style={[styles.bigCardPlaceholder, { backgroundColor: colors.primaryLight }]}>
+              <Text style={[styles.bigCardInitials, { color: colors.primary }]}>
+                {initials(current.profile.nickname)}
+              </Text>
+            </View>
+          )}
+
+          <LinearGradient
+            colors={["transparent", "rgba(0,0,0,0.82)"]}
+            style={styles.cardGradient}
           >
-            <Text style={{ color: colors.error, fontWeight: "700" }}>
-              Delete Dating Profile &amp; Shred Chat Keys
-            </Text>
-          </Pressable>
+            <View style={styles.cardTopRow}>
+              {current.profile.verified ? (
+                <View style={styles.verifiedBadge}>
+                  <MaterialCommunityIcons
+                    name="check-decagram"
+                    size={15}
+                    color="#fff"
+                  />
+                  <Text style={styles.verifiedText}>Verified</Text>
+                </View>
+              ) : (
+                <View />
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Profile actions"
+                hitSlop={8}
+                onPress={() =>
+                  Alert.alert(
+                    `${current.profile.nickname}, ${current.profile.age}`,
+                    current.title,
+                    canInteract
+                      ? [
+                          {
+                            text: "Message",
+                            onPress: () => void startChat(current),
+                          },
+                          { text: "Close", style: "cancel" },
+                        ]
+                      : [{ text: "Close", style: "cancel" }]
+                  )
+                }
+              >
+                <MaterialCommunityIcons
+                  name="dots-horizontal"
+                  size={24}
+                  color="#fff"
+                />
+              </Pressable>
+            </View>
+
+            <View style={styles.cardInfo}>
+              <Text style={styles.cardName}>
+                {current.profile.nickname}, {current.profile.age}
+              </Text>
+              <View style={styles.cardMetaRow}>
+                <MaterialCommunityIcons
+                  name="map-marker-outline"
+                  size={17}
+                  color="#fff"
+                />
+                <Text style={styles.cardMetaText}>
+                  {current.city?.name || "City not set"}
+                </Text>
+              </View>
+              <View style={styles.cardMetaRow}>
+                <MaterialCommunityIcons
+                  name="tag-outline"
+                  size={16}
+                  color="#fff"
+                />
+                <Text style={styles.cardMetaText} numberOfLines={1}>
+                  {current.title}
+                </Text>
+              </View>
+              <Text style={styles.cardAbout} numberOfLines={2}>
+                {current.body}
+              </Text>
+
+              <View style={styles.cardActions}>
+                <Pressable
+                  disabled={index === 0}
+                  onPress={rewind}
+                  style={[
+                    styles.actionButton,
+                    { backgroundColor: "rgba(255,255,255,0.92)", opacity: index === 0 ? 0.4 : 1 },
+                  ]}
+                >
+                  <MaterialCommunityIcons
+                    name="restore"
+                    size={23}
+                    color={colors.textGray}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => advance()}
+                  style={[styles.actionButton, { backgroundColor: "#FFF3EB" }]}
+                >
+                  <MaterialCommunityIcons name="close" size={27} color={colors.primary} />
+                </Pressable>
+                <Pressable
+                  onPress={() => like(current)}
+                  style={[styles.actionButton, { backgroundColor: colors.primary }]}
+                >
+                  <MaterialCommunityIcons name="heart" size={25} color="#fff" />
+                </Pressable>
+                <Pressable
+                  onPress={() => like(current, true)}
+                  style={[styles.actionButton, { backgroundColor: "#FFF8DE" }]}
+                >
+                  <MaterialCommunityIcons
+                    name="star"
+                    size={24}
+                    color={colors.warning}
+                  />
+                </Pressable>
+              </View>
+            </View>
+          </LinearGradient>
         </View>
       )}
     </View>
   );
+
+  const matches = (
+    <View style={{ gap: 10 }}>
+      {!canInteract ? (
+        <EmptyState
+          icon="lock-outline"
+          title="Matches unlock after approval"
+          text="Keep browsing while your profile is reviewed."
+        />
+      ) : conversationsQuery.isLoading ? (
+        <ActivityIndicator color={colors.primary} style={{ marginTop: 30 }} />
+      ) : conversations.length === 0 ? (
+        <EmptyState
+          icon="account-heart-outline"
+          title="No matches yet"
+          text="Start a conversation from Discover and your matches will appear here."
+        />
+      ) : (
+        conversations.map((conversation: DatingConversation) => (
+          <ProfileRow
+            key={conversation.id}
+            photoUrl={conversation.peerProfile?.photoUrl}
+            name={conversation.peerProfile?.nickname ?? "Dating member"}
+            meta={ago(conversation.updatedAt)}
+            count={conversation.unreadCount}
+            onPress={() => openChat(conversation.id)}
+          />
+        ))
+      )}
+    </View>
+  );
+
+  const likes = (
+    <View style={{ gap: 10 }}>
+      {likedPosts.length === 0 ? (
+        <EmptyState
+          icon="heart-outline"
+          title="No likes yet"
+          text="Profiles you like from Discover will appear here."
+        />
+      ) : (
+        likedPosts.map((post) => (
+          <ProfileRow
+            key={post.id}
+            photoUrl={post.profile.photoUrl}
+            name={`${post.profile.nickname}, ${post.profile.age}`}
+            meta={[post.city?.name, post.title].filter(Boolean).join(" · ")}
+            star={superLiked.has(post.id)}
+            onPress={() => (canInteract ? void startChat(post) : undefined)}
+          />
+        ))
+      )}
+    </View>
+  );
+
+  const tabBar = (
+    <View
+      style={[
+        styles.stickyTabs,
+        {
+          backgroundColor: colors.background,
+          borderBottomColor: colors.border,
+        },
+      ]}
+    >
+      <TabButton
+        label="Discover"
+        active={tab === "discover"}
+        onPress={() => setTab("discover")}
+      />
+      <TabButton
+        label="Matches"
+        count={conversations.length}
+        active={tab === "matches"}
+        onPress={() => setTab("matches")}
+      />
+      <TabButton
+        label="Likes"
+        count={likedPosts.length}
+        active={tab === "likes"}
+        onPress={() => setTab("likes")}
+      />
+    </View>
+  );
+
+  return (
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{
+        paddingHorizontal: 20,
+        paddingTop: 4,
+        paddingBottom: bottomPadding,
+        gap: 12,
+      }}
+      stickyHeaderIndices={canInteract ? [0] : [1]}
+      showsVerticalScrollIndicator={false}
+    >
+      {!canInteract ? (
+        <View style={[styles.reviewBanner, { backgroundColor: colors.warningLight }]}>
+          <MaterialCommunityIcons
+            name="clock-outline"
+            size={20}
+            color={colors.warning}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.reviewTitle, { color: colors.text }]}>
+              Your profile is under review
+            </Text>
+            <Text style={[styles.reviewText, { color: colors.textGray }]}>
+              You can browse and like profiles now. Messaging unlocks once
+              approved.
+            </Text>
+          </View>
+        </View>
+      ) : null}
+      {tabBar}
+      {tab === "discover" ? discover : tab === "matches" ? matches : likes}
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  stickyTabs: {
+    width: "100%",
+    flexDirection: "row",
+    flexWrap: "nowrap",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: -20,
+    paddingHorizontal: 20,
+  },
+  tab: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 5,
+    paddingVertical: 11,
+    borderBottomWidth: 2,
+    borderBottomColor: "transparent",
+  },
+  tabLabel: { fontSize: 14, fontWeight: "800", flexShrink: 1 },
+  countBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 5,
+  },
+  countText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  reviewBanner: {
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+  },
+  reviewTitle: { fontSize: 13, fontWeight: "800" },
+  reviewText: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  composerTriggerRow: { alignItems: "flex-end" },
+  shareButton: {
+    minHeight: 36,
+    borderRadius: 18,
     borderWidth: 1,
-    borderRadius: 16,
-    padding: 16,
+    paddingHorizontal: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
-  badge: {
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.6,
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: "800",
-    marginTop: 4,
-  },
-  body: {
-    fontSize: 13,
-    lineHeight: 19,
-    marginTop: 6,
-  },
+  shareButtonText: { fontSize: 12.5, fontWeight: "800" },
+  composer: { borderWidth: 1, borderRadius: 18, padding: 15 },
+  composerTitle: { fontSize: 17, fontWeight: "800" },
   input: {
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    minHeight: 48,
     fontSize: 14,
+    marginTop: 8,
   },
-  primaryBtn: {
+  textArea: { minHeight: 96, paddingTop: 12, paddingBottom: 12 },
+  primaryButton: {
+    minHeight: 48,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
     marginTop: 12,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+  },
+  primaryButtonText: { color: "#fff", fontSize: 15, fontWeight: "800" },
+  bigCard: {
+    width: "100%",
+    aspectRatio: 0.8,
+    borderRadius: 28,
+    borderWidth: 1,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  bigCardPlaceholder: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "center",
   },
-  primaryBtnText: {
-    color: "#fff",
-    fontWeight: "800",
-    fontSize: 14,
+  bigCardInitials: { fontSize: 72, fontWeight: "800" },
+  cardGradient: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: "flex-end",
+    padding: 18,
   },
-  secondaryBtn: {
+  cardTopRow: {
+    position: "absolute",
+    top: 16,
+    left: 16,
+    right: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  verifiedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: "rgba(0,0,0,0.35)",
+    borderRadius: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  verifiedText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  cardInfo: { gap: 4 },
+  cardName: {
+    color: "#fff",
+    fontSize: 28,
+    fontWeight: "800",
+    letterSpacing: -0.4,
+  },
+  cardMetaRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  cardMetaText: { color: "#fff", fontSize: 13.5, fontWeight: "600" },
+  cardAbout: {
+    color: "rgba(255,255,255,0.9)",
+    fontSize: 13.5,
+    lineHeight: 19,
+    marginTop: 5,
+  },
+  cardActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+    marginTop: 16,
+  },
+  actionButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  empty: {
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    borderRadius: 18,
+    padding: 22,
     alignItems: "center",
   },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  emptyTitle: { fontSize: 16, fontWeight: "800", textAlign: "center" },
+  emptyText: { fontSize: 13, lineHeight: 19, marginTop: 5, textAlign: "center" },
+  smallButton: {
+    marginTop: 14,
+    minHeight: 40,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  smallButtonText: { color: "#fff", fontSize: 13, fontWeight: "800" },
+  row: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+  },
+  rowPhoto: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  rowPhotoText: { fontSize: 16, fontWeight: "800" },
+  rowName: { fontSize: 15, fontWeight: "800" },
+  rowMeta: { fontSize: 11.5, marginTop: 3 },
+  rowBadge: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  rowBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
 });

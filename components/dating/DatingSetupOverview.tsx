@@ -396,8 +396,8 @@ export function DatingSetupOverview({
           />
           <Text style={[styles.privacyText, { color: colors.textGray }]}>
             Your information is private and secure. Verification photos are kept
-            in a private vault, not shown to other users, and automatically
-            deleted 30 days after review.
+            private, not shown to other users, and automatically deleted 30 days
+            after review.
           </Text>
         </View>
 

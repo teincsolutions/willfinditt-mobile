@@ -162,8 +162,8 @@ export default function DatingIdentityStep() {
             Identity verification submitted
           </Text>
           <Text style={[styles.statusText, { color: colors.textGray }]}>
-            Your government ID is stored in a private vault. It is never shown
-            on your dating profile and is deleted 30 days after review.
+            Your government ID is kept private. It is never shown on your dating
+            profile and is deleted 30 days after review.
           </Text>
           <View style={styles.statusMeta}>
             <Text style={[styles.statusMetaLabel, { color: colors.textGray }]}>
@@ -296,7 +296,7 @@ export default function DatingIdentityStep() {
         ]}
       />
       <Text style={[styles.hint, { color: colors.textGray }]}>
-        This is hashed immediately and never stored in plain text.
+        Your ID number is kept private and secure.
       </Text>
 
       <Pressable

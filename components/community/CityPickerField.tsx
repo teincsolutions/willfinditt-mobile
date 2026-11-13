@@ -20,7 +20,7 @@ export function CityPickerField({
   value: CityRef | null;
   onChange: (city: CityRef | null) => void;
   label?: string;
-  variant?: "default" | "card";
+  variant?: "default" | "card" | "compact";
 }) {
   const { colors } = useTheme();
   const { data: countries } = useCountries();
@@ -39,8 +39,56 @@ export function CityPickerField({
     useCitiesByState(stateId);
 
   return (
-    <View style={{ marginBottom: variant === "card" ? 12 : 16 }}>
-      {variant === "card" ? (
+    <View
+      style={{
+        marginBottom: variant === "compact" ? 0 : variant === "card" ? 12 : 16,
+      }}
+    >
+      {variant === "compact" ? (
+        <Pressable
+          onPress={() => setRegionOpen(true)}
+          style={[
+            styles.compact,
+            { borderColor: colors.border, backgroundColor: colors.background },
+          ]}
+        >
+          <MaterialCommunityIcons
+            name="map-marker-outline"
+            size={15}
+            color={colors.primary}
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.compactText,
+              { color: value ? colors.text : colors.textGray },
+            ]}
+          >
+            {value?.name ?? "All cities"}
+          </Text>
+          {value ? (
+            <Pressable
+              hitSlop={8}
+              onPress={(event) => {
+                event.stopPropagation();
+                onChange(null);
+              }}
+            >
+              <MaterialCommunityIcons
+                name="close-circle"
+                size={17}
+                color={colors.textLightGray}
+              />
+            </Pressable>
+          ) : (
+            <MaterialCommunityIcons
+              name="chevron-down"
+              size={16}
+              color={colors.textGray}
+            />
+          )}
+        </Pressable>
+      ) : variant === "card" ? (
         <Pressable
           onPress={() => setRegionOpen(true)}
           style={[
@@ -190,4 +238,16 @@ const styles = StyleSheet.create({
   cardText: { flex: 1, minWidth: 0 },
   cardTitle: { fontSize: 15, fontWeight: "700" },
   cardSub: { fontSize: 13, marginTop: 2 },
+  compact: {
+    alignSelf: "flex-start",
+    minHeight: 32,
+    borderWidth: 1,
+    borderRadius: 16,
+    paddingHorizontal: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    maxWidth: "100%",
+  },
+  compactText: { fontSize: 11.5, fontWeight: "700", maxWidth: 130 },
 });
