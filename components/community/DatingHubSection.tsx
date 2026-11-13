@@ -618,7 +618,6 @@ export function DatingHubSection({
     <ScrollView
       style={{ flex: 1 }}
       contentContainerStyle={{
-        paddingHorizontal: 20,
         paddingTop: 4,
         paddingBottom: bottomPadding,
         gap: 12,
@@ -627,25 +626,31 @@ export function DatingHubSection({
       showsVerticalScrollIndicator={false}
     >
       {!canInteract ? (
-        <View style={[styles.reviewBanner, { backgroundColor: colors.warningLight }]}>
-          <MaterialCommunityIcons
-            name="clock-outline"
-            size={20}
-            color={colors.warning}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.reviewTitle, { color: colors.text }]}>
-              Your profile is under review
-            </Text>
-            <Text style={[styles.reviewText, { color: colors.textGray }]}>
-              You can browse and like profiles now. Messaging unlocks once
-              approved.
-            </Text>
+        <View style={{ paddingHorizontal: 20 }}>
+          <View
+            style={[styles.reviewBanner, { backgroundColor: colors.warningLight }]}
+          >
+            <MaterialCommunityIcons
+              name="clock-outline"
+              size={20}
+              color={colors.warning}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.reviewTitle, { color: colors.text }]}>
+                Your profile is under review
+              </Text>
+              <Text style={[styles.reviewText, { color: colors.textGray }]}>
+                You can browse and like profiles now. Messaging unlocks once
+                approved.
+              </Text>
+            </View>
           </View>
         </View>
       ) : null}
       {tabBar}
-      {tab === "discover" ? discover : tab === "matches" ? matches : likes}
+      <View style={{ paddingHorizontal: 20 }}>
+        {tab === "discover" ? discover : tab === "matches" ? matches : likes}
+      </View>
     </ScrollView>
   );
 }
@@ -653,9 +658,8 @@ export function DatingHubSection({
 const styles = StyleSheet.create({
   stickyTabs: {
     width: "100%",
+    alignSelf: "stretch",
     borderBottomWidth: StyleSheet.hairlineWidth,
-    marginHorizontal: -20,
-    paddingHorizontal: 20,
   },
   tabRow: {
     flexGrow: 1,
