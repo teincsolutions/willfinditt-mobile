@@ -27,15 +27,22 @@ export function CityPickerField({
   const country =
     countries?.find((c) => c.name.toLowerCase() === "ghana") ?? countries?.[0];
   const [stateId, setStateId] = useState("");
-  const [step, setStep] = useState<"none" | "region" | "city">("none");
-  const { data: states } = useStatesByCountry(country?.id ?? "");
-  const { data: cities } = useCitiesByState(stateId);
+  // Keep these separate: SearchableSelectModal calls onSelect then onClose,
+  // so a shared "step" state had the region close immediately after opening
+  // the city picker.
+  const [regionOpen, setRegionOpen] = useState(false);
+  const [cityOpen, setCityOpen] = useState(false);
+  const { data: states, isLoading: statesLoading } = useStatesByCountry(
+    country?.id ?? ""
+  );
+  const { data: cities, isLoading: citiesLoading } =
+    useCitiesByState(stateId);
 
   return (
     <View style={{ marginBottom: variant === "card" ? 12 : 16 }}>
       {variant === "card" ? (
         <Pressable
-          onPress={() => setStep("region")}
+          onPress={() => setRegionOpen(true)}
           style={[
             styles.card,
             { borderColor: colors.border, backgroundColor: colors.background },
@@ -81,7 +88,7 @@ export function CityPickerField({
           <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
           <View style={styles.row}>
             <Pressable
-              onPress={() => setStep("region")}
+              onPress={() => setRegionOpen(true)}
               style={[
                 styles.field,
                 {
@@ -121,26 +128,31 @@ export function CityPickerField({
       )}
 
       <SearchableSelectModal
-        visible={step === "region"}
+        visible={regionOpen}
         title="Region"
         options={(states ?? []).map((s) => ({ label: s.name, value: s.id }))}
         value={stateId}
-        onClose={() => setStep("none")}
+        emptyMessage={statesLoading ? "Loading regions…" : "No regions found"}
+        onClose={() => setRegionOpen(false)}
         onSelect={(v) => {
           setStateId(String(v));
-          setStep("city");
+          // These are independent modals, so the city picker stays open even
+          // though SearchableSelectModal closes the region one right after.
+          setRegionOpen(false);
+          setCityOpen(true);
         }}
       />
       <SearchableSelectModal
-        visible={step === "city"}
+        visible={cityOpen}
         title="City / town"
         options={(cities ?? []).map((c) => ({ label: c.name, value: c.id }))}
         value={value?.id}
-        onClose={() => setStep("none")}
+        emptyMessage={citiesLoading ? "Loading cities…" : "No cities found"}
+        onClose={() => setCityOpen(false)}
         onSelect={(v) => {
           const city = cities?.find((c) => c.id === String(v));
           if (city) onChange({ id: city.id, name: city.name });
-          setStep("none");
+          setCityOpen(false);
         }}
       />
     </View>

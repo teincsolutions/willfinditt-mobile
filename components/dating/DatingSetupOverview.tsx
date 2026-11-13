@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import DrawerHeaderToggle from "@/components/drawer/DrawerHeaderToggle";
 import { useTheme } from "@/hooks/useTheme";
 import type { DatingKycState, DatingMyProfile } from "@/types/community";
 import { DatingPrimaryButton } from "./DatingSetupChrome";
@@ -243,22 +244,7 @@ export function DatingSetupOverview({
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            hitSlop={8}
-            onPress={() => router.navigate("/")}
-            style={({ pressed }) => [
-              styles.backButton,
-              { opacity: pressed ? 0.55 : 1 },
-            ]}
-          >
-            <MaterialCommunityIcons
-              name="chevron-left"
-              size={30}
-              color={colors.text}
-            />
-          </Pressable>
+          <DrawerHeaderToggle />
           <Text style={[styles.topTitle, { color: colors.text }]}>
             Dating Setup
           </Text>
@@ -546,13 +532,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 14,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    marginLeft: -8,
-    alignItems: "flex-start",
-    justifyContent: "center",
   },
   topTitle: { fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
   hero: {

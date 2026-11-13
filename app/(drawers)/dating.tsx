@@ -1,4 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useRef } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -106,6 +108,21 @@ export default function DatingDrawerScreen() {
   const { isAuthenticated } = useAuth();
   const kycQuery = useMyDatingKyc(isAuthenticated);
   const profileQuery = useMyDatingProfile(isAuthenticated);
+  const refetchKyc = useRef(kycQuery.refetch);
+  refetchKyc.current = kycQuery.refetch;
+  const refetchProfile = useRef(profileQuery.refetch);
+  refetchProfile.current = profileQuery.refetch;
+
+  // Approval happens on the backend. Refresh whenever the tab regains focus
+  // so the setup screen flips to the dating listing without a manual reload.
+  useFocusEffect(
+    useCallback(() => {
+      if (isAuthenticated) {
+        void refetchKyc.current();
+        void refetchProfile.current();
+      }
+    }, [isAuthenticated])
+  );
 
   const kyc = kycQuery.data ?? null;
   const profile = profileQuery.data ?? null;

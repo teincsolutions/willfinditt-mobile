@@ -380,15 +380,8 @@ export default function CommunityHubScreen() {
                 ? "Post notices, share updates, or find lost items."
                 : "Post notices, share updates, or find lost items."}
             </Text>
-            <View style={styles.joinActions}>
-              <Pressable
-                onPress={openPost}
-                style={[styles.joinPrimary, { backgroundColor: colors.primary }]}
-              >
-                <MaterialCommunityIcons name="plus-circle-outline" size={18} color="#fff" />
-                <Text style={styles.joinPrimaryText}>Sell / Post</Text>
-              </Pressable>
-              {!isAuthenticated ? (
+            {!isAuthenticated ? (
+              <View style={styles.joinActions}>
                 <Pressable
                   onPress={promptLogin}
                   style={[
@@ -396,22 +389,12 @@ export default function CommunityHubScreen() {
                     { backgroundColor: colors.background, borderColor: colors.border },
                   ]}
                 >
-                  <Text style={[styles.joinSecondaryText, { color: colors.text }]}>Sign in</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={() => router.push("/community-profile")}
-                  style={[
-                    styles.joinSecondary,
-                    { backgroundColor: colors.background, borderColor: colors.border },
-                  ]}
-                >
                   <Text style={[styles.joinSecondaryText, { color: colors.text }]}>
-                    My profile
+                    Sign in
                   </Text>
                 </Pressable>
-              )}
-            </View>
+              </View>
+            ) : null}
           </View>
           <View style={styles.bullhorn}>
             <MaterialCommunityIcons
@@ -680,15 +663,6 @@ const styles = StyleSheet.create({
   joinTitle: { fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
   joinText: { fontSize: 14, lineHeight: 20, marginTop: 2 },
   joinActions: { flexDirection: "row", gap: 8, marginTop: 12, flexWrap: "wrap" },
-  joinPrimary: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    height: 43,
-  },
-  joinPrimaryText: { color: "#fff", fontSize: 14, fontWeight: "800" },
   joinSecondary: {
     borderRadius: 12,
     borderWidth: 1,
