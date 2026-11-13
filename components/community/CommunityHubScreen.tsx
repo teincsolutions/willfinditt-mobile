@@ -11,6 +11,11 @@ import {
   Text,
   View,
 } from "react-native";
+import type {
+  LayoutChangeEvent,
+  NativeScrollEvent,
+  NativeSyntheticEvent,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomNav } from "@/components/navigation/BottomNav";
 import {
@@ -23,16 +28,17 @@ import {
 } from "@/components/community/CommunityCards";
 import { CityPickerField } from "@/components/community/CityPickerField";
 import { promptLogin } from "@/components/community/ContactButtons";
-import { DatingHubSection } from "@/components/community/DatingHubSection";
 import { useAuth } from "@/hooks/useAuth";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   isOpen,
   useLostFound,
   useLostFoundFormConfig,
+  useLostFoundSuggestions,
   useMyKey,
   useNoticeFormConfig,
   useNotices,
+  useNoticeSuggestions,
   useSections,
 } from "@/hooks/useCommunity";
 import { useNotificationCount } from "@/hooks/useOneNightNotifications";
@@ -46,7 +52,9 @@ import type {
 } from "@/types/community";
 import { mmkvStorage } from "@/utils/mmkvStorage";
 
-type Tab = "notices" | "lost-found" | "dating";
+type Tab = "notices" | "lost-found";
+
+const LIST_TOP_PADDING = 6;
 
 const initials = (name: string) =>
   name
@@ -98,6 +106,51 @@ function FilterChips<T extends string>({
   );
 }
 
+function CommunityTabs({
+  noticesOpen,
+  lostOpen,
+  activeTab,
+  onSelect,
+  onLayout,
+  sticky = false,
+}: {
+  noticesOpen: boolean;
+  lostOpen: boolean;
+  activeTab: Tab;
+  onSelect: (tab: Tab) => void;
+  onLayout?: (event: LayoutChangeEvent) => void;
+  sticky?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      onLayout={onLayout}
+      style={[
+        styles.tabs,
+        { borderBottomColor: colors.border },
+        sticky && styles.pinnedTabs,
+      ]}
+    >
+      {noticesOpen ? (
+        <TabButton
+          label="Events & Notices"
+          icon="bullhorn-outline"
+          selected={activeTab === "notices"}
+          onPress={() => onSelect("notices")}
+        />
+      ) : null}
+      {lostOpen ? (
+        <TabButton
+          label="Lost & Found"
+          icon="magnify"
+          selected={activeTab === "lost-found"}
+          onPress={() => onSelect("lost-found")}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 export default function CommunityHubScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -109,10 +162,8 @@ export default function CommunityHubScreen() {
     sections.data?.find((section) => section.key === key)?.state;
   const noticesState = stateOf("event_notices");
   const lostState = stateOf("lost_found");
-  const datingState = stateOf("dating");
   const noticesOpen = isOpen(noticesState);
   const lostOpen = isOpen(lostState);
-  const datingOpen = datingState === "ON";
   const canPostNotices = noticesState === "ON";
   const canPostLost = lostState === "ON";
   const anyPosting = canPostNotices || canPostLost;
@@ -121,9 +172,8 @@ export default function CommunityHubScreen() {
     const tabs: Tab[] = [];
     if (noticesOpen) tabs.push("notices");
     if (lostOpen) tabs.push("lost-found");
-    if (datingOpen) tabs.push("dating");
     return tabs;
-  }, [noticesOpen, lostOpen, datingOpen]);
+  }, [noticesOpen, lostOpen]);
 
   const [selectedTab, setSelectedTab] = useState<Tab>("notices");
   const activeTab: Tab = availableTabs.includes(selectedTab)
@@ -132,6 +182,8 @@ export default function CommunityHubScreen() {
 
   const [q, setQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [tabsY, setTabsY] = useState(0);
+  const [pinnedTabs, setPinnedTabs] = useState(false);
   const debouncedQ = useDebouncedValue(q);
   const search = debouncedQ.trim().length >= 2 ? debouncedQ.trim() : undefined;
 
@@ -169,16 +221,20 @@ export default function CommunityHubScreen() {
     activeTab === "lost-found",
   );
 
+  const noticeSuggestions = useNoticeSuggestions(
+    search,
+    searchOpen && activeTab === "notices",
+  );
+  const lostSuggestions = useLostFoundSuggestions(
+    search,
+    searchOpen && activeTab === "lost-found",
+  );
+
   const notices = noticesQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const lostPosts = lostQuery.data?.pages.flatMap((page) => page.items) ?? [];
-  const activeQuery =
-    activeTab === "notices"
-      ? noticesQuery
-      : activeTab === "lost-found"
-        ? lostQuery
-        : null;
+  const activeQuery = activeTab === "notices" ? noticesQuery : lostQuery;
   const data: (EventPost | LostFoundPost)[] =
-    activeTab === "dating" ? [] : activeTab === "notices" ? notices : lostPosts;
+    activeTab === "notices" ? notices : lostPosts;
 
   const activeFlag = sections.data?.find(
     (section) =>
@@ -225,9 +281,6 @@ export default function CommunityHubScreen() {
   };
 
   const openSearch = () => {
-    if (activeTab === "dating") {
-      setSelectedTab(noticesOpen ? "notices" : lostOpen ? "lost-found" : "notices");
-    }
     setSearchOpen(true);
   };
 
@@ -236,26 +289,43 @@ export default function CommunityHubScreen() {
     setQ("");
   };
 
-  // Suggestions are the titles returned by the server-side search request.
-  // No local filtering is applied to the input or the results.
-  const serverResults =
-    activeTab === "notices" ? notices : activeTab === "lost-found" ? lostPosts : [];
+  const handleTabsLayout = (event: LayoutChangeEvent) => {
+    setTabsY(event.nativeEvent.layout.y);
+  };
+
+  const handleListScroll = (
+    event: NativeSyntheticEvent<NativeScrollEvent>,
+  ) => {
+    if (!tabsY) return;
+    const shouldPin =
+      event.nativeEvent.contentOffset.y >= tabsY + LIST_TOP_PADDING - 1;
+    if (shouldPin !== pinnedTabs) setPinnedTabs(shouldPin);
+  };
+
+  const showStickyTabs = pinnedTabs && !searchOpen;
+
+  // The suggestions endpoint is selected by the active tab; the list itself
+  // is still filtered by the server. Nothing is matched locally.
+  const suggestionRows =
+    activeTab === "notices"
+      ? noticeSuggestions.data ?? []
+      : lostSuggestions.data ?? [];
   const searchSuggestions: SearchSuggestion[] =
     searchOpen && search
-      ? serverResults.slice(0, 5).map((post) => ({
-          label: post.title,
+      ? suggestionRows.map((suggestion) => ({
+          label: suggestion.title,
           onPress: () => {
             setSearchOpen(false);
             setQ("");
             if (activeTab === "notices") {
               router.push({
                 pathname: "/community/notices/[id]",
-                params: { id: post.id },
+                params: { id: suggestion.id },
               });
             } else {
               router.push({
                 pathname: "/community/lost-found/[id]",
-                params: { id: post.id },
+                params: { id: suggestion.id },
               });
             }
           },
@@ -287,12 +357,12 @@ export default function CommunityHubScreen() {
     );
   }
 
-  if (!noticesOpen && !lostOpen && !datingOpen) {
+  if (!noticesOpen && !lostOpen) {
     return (
       <View style={[styles.center, { backgroundColor: colors.backgroundPrimary }]}>
         <Text style={[styles.title, { color: colors.text }]}>Community is not available</Text>
         <Text style={[styles.text, { color: colors.textGray }]}>
-          Notices, Lost &amp; Found and Dating are not open right now.
+          Notices and Lost &amp; Found are not open right now.
         </Text>
       </View>
     );
@@ -300,9 +370,8 @@ export default function CommunityHubScreen() {
 
   const header = (
     <View>
-      {activeTab !== "dating" ? (
-        <View style={[styles.joinCard, { backgroundColor: colors.primaryLight }]}>
-          <View style={styles.joinCopy}>
+      <View style={[styles.joinCard, { backgroundColor: colors.primaryLight }]}>
+        <View style={styles.joinCopy}>
             <Text style={[styles.joinTitle, { color: colors.text }]}>
               {isAuthenticated ? `Welcome, ${displayName.split(" ")[0]}` : "Join the community"}
             </Text>
@@ -355,80 +424,56 @@ export default function CommunityHubScreen() {
             <View style={[styles.spark, styles.sparkTwo, { backgroundColor: colors.primary }]} />
             <View style={[styles.spark, styles.sparkThree, { backgroundColor: colors.primary }]} />
           </View>
+      </View>
+
+      <CommunityTabs
+        noticesOpen={noticesOpen}
+        lostOpen={lostOpen}
+        activeTab={activeTab}
+        onSelect={selectTab}
+        onLayout={handleTabsLayout}
+      />
+
+      {banner ? (
+        <View style={[styles.banner, { backgroundColor: colors.warningLight }]}>
+          <Text style={{ color: colors.text, textAlign: "center" }}>{banner}</Text>
         </View>
       ) : null}
 
-      <View style={[styles.tabs, { borderBottomColor: colors.border }]}>
-        {noticesOpen ? (
-          <TabButton
-            label="Events & Notices"
-            icon="bullhorn-outline"
-            selected={activeTab === "notices"}
-            onPress={() => selectTab("notices")}
-          />
-        ) : null}
-        {lostOpen ? (
-          <TabButton
-            label="Lost & Found"
-            icon="magnify"
-            selected={activeTab === "lost-found"}
-            onPress={() => selectTab("lost-found")}
-          />
-        ) : null}
-        {datingOpen ? (
-          <TabButton
-            label="Dating"
-            icon="heart-outline"
-            selected={activeTab === "dating"}
-            onPress={() => selectTab("dating")}
-          />
-        ) : null}
-      </View>
-
-      {activeTab !== "dating" ? (
+      {activeTab === "notices" ? (
+        <FilterChips options={noticeTypes} value={eventType} onChange={setEventType} />
+      ) : (
         <>
-          {banner ? (
-            <View style={[styles.banner, { backgroundColor: colors.warningLight }]}>
-              <Text style={{ color: colors.text, textAlign: "center" }}>{banner}</Text>
-            </View>
+          <FilterChips
+            options={[
+              { value: "ALL" as const, label: "All" },
+              { value: "LOST" as const, label: "Lost" },
+              { value: "FOUND" as const, label: "Found" },
+            ]}
+            value={kind}
+            onChange={setKind}
+          />
+          {categories.length > 2 ? (
+            <FilterChips options={categories} value={category} onChange={setCategory} />
           ) : null}
-
-          {activeTab === "notices" ? (
-            <FilterChips options={noticeTypes} value={eventType} onChange={setEventType} />
-          ) : (
-            <>
-              <FilterChips
-                options={[
-                  { value: "ALL" as const, label: "All" },
-                  { value: "LOST" as const, label: "Lost" },
-                  { value: "FOUND" as const, label: "Found" },
-                ]}
-                value={kind}
-                onChange={setKind}
-              />
-              {categories.length > 2 ? (
-                <FilterChips options={categories} value={category} onChange={setCategory} />
-              ) : null}
-            </>
-          )}
-
-          {activeTab === "notices" ? (
-            <CityPickerField
-              value={noticeCity}
-              onChange={setNoticeCity}
-              label="Filter by city"
-              variant="card"
-            />
-          ) : (
-            <CityPickerField
-              value={lostCity}
-              onChange={setLostCity}
-              label="Filter by city"
-              variant="card"
-            />
-          )}
         </>
-      ) : null}
+      )}
+
+      {activeTab === "notices" ? (
+        <CityPickerField
+          value={noticeCity}
+          onChange={setNoticeCity}
+          label="Filter by city"
+          variant="card"
+        />
+      ) : (
+        <CityPickerField
+          value={lostCity}
+          onChange={setLostCity}
+          label="Filter by city"
+          variant="card"
+        />
+      )}
     </View>
   );
 
@@ -462,10 +507,12 @@ export default function CommunityHubScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{
           paddingHorizontal: 20,
-          paddingTop: 6,
+          paddingTop: LIST_TOP_PADDING,
           paddingBottom: 116 + insets.bottom,
         }}
         keyboardShouldPersistTaps="handled"
+        onScroll={handleListScroll}
+        scrollEventThrottle={16}
         ListHeaderComponent={header}
         refreshControl={
           activeQuery ? (
@@ -488,9 +535,7 @@ export default function CommunityHubScreen() {
           )
         }
         ListEmptyComponent={
-          activeTab === "dating" ? (
-            <DatingHubSection />
-          ) : activeQuery?.isLoading ? (
+          activeQuery?.isLoading ? (
             <View style={{ paddingVertical: 32, alignItems: "center" }}>
               <ActivityIndicator color={colors.primary} />
             </View>
@@ -539,7 +584,27 @@ export default function CommunityHubScreen() {
         }
       />
 
-      {anyPosting && !readOnly && activeTab !== "dating" ? (
+      {showStickyTabs ? (
+        <View
+          style={[
+            styles.stickyTabs,
+            {
+              backgroundColor: colors.backgroundPrimary,
+              shadowColor: colors.text,
+            },
+          ]}
+        >
+          <CommunityTabs
+            noticesOpen={noticesOpen}
+            lostOpen={lostOpen}
+            activeTab={activeTab}
+            onSelect={selectTab}
+            sticky
+          />
+        </View>
+      ) : null}
+
+      {anyPosting && !readOnly ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Create a community post"
@@ -553,7 +618,7 @@ export default function CommunityHubScreen() {
             },
           ]}
         >
-          <MaterialCommunityIcons name="plus" size={30} color="#fff" />
+          <MaterialCommunityIcons name="plus" size={26} color="#fff" />
         </Pressable>
       ) : null}
 
@@ -641,6 +706,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     marginBottom: 14,
   },
+  pinnedTabs: { marginBottom: 0 },
+  stickyTabs: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    paddingHorizontal: 20,
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 8,
+  },
   tabButton: {
     flex: 1,
     alignItems: "center",
@@ -680,14 +758,14 @@ const styles = StyleSheet.create({
   fab: {
     position: "absolute",
     right: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+    width: 50,
+    height: 50,
+    borderRadius: 25,
     alignItems: "center",
     justifyContent: "center",
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 6,
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
   },
 });

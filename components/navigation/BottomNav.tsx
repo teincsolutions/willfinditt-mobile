@@ -6,8 +6,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/hooks/useAuth";
 import { useChatStats } from "@/hooks/useChats";
+import { useSections } from "@/hooks/useCommunity";
 
-type TabKey = "home" | "community" | "messages" | "menu";
+type TabKey = "home" | "community" | "dating" | "messages" | "menu";
 
 const ICONS: Record<TabKey, { active: string; inactive: string; label: string }> = {
   home: { active: "home", inactive: "home-outline", label: "Home" },
@@ -16,6 +17,7 @@ const ICONS: Record<TabKey, { active: string; inactive: string; label: string }>
     inactive: "account-group-outline",
     label: "Community",
   },
+  dating: { active: "heart", inactive: "heart-outline", label: "Dating" },
   messages: {
     active: "message-text",
     inactive: "message-text-outline",
@@ -37,6 +39,10 @@ export function BottomNav() {
   const { isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const { data: chatStats } = useChatStats(isAuthenticated);
+  const { data: sections } = useSections();
+  const datingOpen =
+    sections?.find((section) => section.key === "dating")?.state === "ON";
+  const showDating = isAuthenticated && datingOpen;
 
   const path = pathname.replace(/^\/\(drawers\)/, "").replace(/\/$/, "") || "/";
   const active: TabKey | null =
@@ -44,9 +50,11 @@ export function BottomNav() {
       ? "home"
       : path === "/community" || path === "/community-profile"
         ? "community"
-        : path === "/messages"
-          ? "messages"
-          : null;
+        : path === "/dating"
+          ? "dating"
+          : path === "/messages"
+            ? "messages"
+            : null;
 
   if (!active) return null;
 
@@ -57,6 +65,14 @@ export function BottomNav() {
   }[] = [
     { key: "home", onPress: () => router.navigate("/") },
     { key: "community", onPress: () => router.navigate("/community") },
+    ...(showDating
+      ? [
+          {
+            key: "dating" as const,
+            onPress: () => router.navigate("/dating"),
+          },
+        ]
+      : []),
     {
       key: "messages",
       onPress: () => router.navigate("/messages"),

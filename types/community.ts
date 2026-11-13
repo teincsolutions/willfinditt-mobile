@@ -304,6 +304,11 @@ export interface DatingConversation {
   updatedAt: string;
 }
 
+export interface CommunitySearchSuggestion {
+  id: string;
+  title: string;
+}
+
 export interface DatingMessage {
   id: string;
   conversationId: string;

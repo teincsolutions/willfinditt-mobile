@@ -1,6 +1,7 @@
 import api from "./api";
 import type {
   CommunityImage,
+  CommunitySearchSuggestion,
   CursorPage,
   DatingConversation,
   DatingFormConfig,
@@ -71,6 +72,12 @@ export const noticesService = {
     cursor?: string;
   }): Promise<CursorPage<EventPost>> =>
     (await api.get(`${V1}/event-notices/posts`, { params })).data,
+  suggestions: async (q: string): Promise<CommunitySearchSuggestion[]> =>
+    (
+      await api.get(`${V1}/event-notices/search/suggestions`, {
+        params: { q, limit: 8 },
+      })
+    ).data.data,
   get: async (id: string): Promise<EventPost> =>
     (await api.get(`${V1}/event-notices/posts/${id}`)).data.data,
   profile: async (id: string): Promise<EventProfile> =>
@@ -113,6 +120,12 @@ export const lostFoundService = {
     cursor?: string;
   }): Promise<CursorPage<LostFoundPost>> =>
     (await api.get(`${V1}/lost-found/posts`, { params })).data,
+  suggestions: async (q: string): Promise<CommunitySearchSuggestion[]> =>
+    (
+      await api.get(`${V1}/lost-found/search/suggestions`, {
+        params: { q, limit: 8 },
+      })
+    ).data.data,
   get: async (id: string): Promise<LostFoundPost> =>
     (await api.get(`${V1}/lost-found/posts/${id}`)).data.data,
   mine: async (cursor?: string): Promise<CursorPage<LostFoundPost>> =>

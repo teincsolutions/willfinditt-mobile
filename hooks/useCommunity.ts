@@ -11,6 +11,7 @@ import {
   noticesService,
 } from "@/services/communityService";
 import type {
+  CommunitySearchSuggestion,
   CursorPage,
   DatingGender,
   DatingLookingFor,
@@ -102,6 +103,15 @@ export const useNoticeFormConfig = () =>
     staleTime: 5 * 60_000,
   });
 
+/** Server-backed title suggestions for the notices search header. */
+export const useNoticeSuggestions = (q: string | undefined, enabled = true) =>
+  useQuery<CommunitySearchSuggestion[]>({
+    queryKey: ["community", "notices", "suggestions", q],
+    queryFn: () => noticesService.suggestions(q as string),
+    enabled: enabled && Boolean(q),
+    staleTime: 30_000,
+  });
+
 export const useLostFoundFormConfig = () =>
   useQuery({
     queryKey: ["community", "lost-found", "form-config"],
@@ -125,6 +135,18 @@ export const useLostFound = (
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
+  });
+
+/** Server-backed title suggestions for the lost & found search header. */
+export const useLostFoundSuggestions = (
+  q: string | undefined,
+  enabled = true,
+) =>
+  useQuery<CommunitySearchSuggestion[]>({
+    queryKey: ["community", "lost-found", "suggestions", q],
+    queryFn: () => lostFoundService.suggestions(q as string),
+    enabled: enabled && Boolean(q),
+    staleTime: 30_000,
   });
 
 // --- Love & Dating (Phase 2 — plan v3 PR 14) --------------------------------

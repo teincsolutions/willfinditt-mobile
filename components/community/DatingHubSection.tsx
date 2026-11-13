@@ -6,7 +6,6 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -312,7 +311,7 @@ export function DatingHubSection() {
 
   if (!isVerifiedAndActive) {
     return (
-      <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
+      <View style={{ gap: 16, paddingBottom: 24 }}>
         <View
           style={[
             styles.card,
@@ -618,7 +617,7 @@ export function DatingHubSection() {
             </Pressable>
           </View>
         </View>
-      </ScrollView>
+      </View>
     );
   }
 
