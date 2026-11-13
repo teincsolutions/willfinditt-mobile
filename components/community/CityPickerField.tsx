@@ -138,8 +138,10 @@ export function CityPickerField({
           setStateId(String(v));
           // These are independent modals, so the city picker stays open even
           // though SearchableSelectModal closes the region one right after.
+          // Wait for the region modal to dismiss; iOS can drop a second modal
+          // if it is presented while the first is still animating away.
           setRegionOpen(false);
-          setCityOpen(true);
+          setTimeout(() => setCityOpen(true), 300);
         }}
       />
       <SearchableSelectModal
