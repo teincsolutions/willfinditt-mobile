@@ -385,7 +385,7 @@ export default function DatingDrawerScreen() {
                   city={datingCity}
                   showMe={effectiveShowMe}
                   canInteract={canInteract}
-                  bottomPadding={120 + insets.bottom}
+                  bottomPadding={24}
                 />
               </View>
             </>

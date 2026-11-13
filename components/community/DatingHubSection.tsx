@@ -5,6 +5,15 @@ import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  interpolate,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import {
   ActivityIndicator,
   Alert,
@@ -191,6 +200,89 @@ function ProfileRow({
   );
 }
 
+function SwipeCard({
+  children,
+  onSwipeLeft,
+  onSwipeRight,
+}: {
+  children: React.ReactNode;
+  onSwipeLeft: () => void;
+  onSwipeRight: () => void;
+}) {
+  const { colors } = useTheme();
+  const translateX = useSharedValue(0);
+  const rotate = useSharedValue(0);
+
+  const cardStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { rotate: `${rotate.value}deg` },
+    ],
+  }));
+  const likeOpacity = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [0, 80], [0, 1], "clamp"),
+  }));
+  const nopeOpacity = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.value, [-80, 0], [1, 0], "clamp"),
+  }));
+
+  const gesture = Gesture.Pan()
+    .activeOffsetX([-15, 15])
+    .failOffsetY([-24, 24])
+    .onUpdate((event) => {
+      translateX.value = event.translationX;
+      rotate.value = event.translationX / 22;
+    })
+    .onEnd((event) => {
+      if (event.translationX > 90) {
+        translateX.value = withTiming(620, { duration: 220 }, (finished) => {
+          if (finished) runOnJS(onSwipeRight)();
+        });
+      } else if (event.translationX < -90) {
+        translateX.value = withTiming(-620, { duration: 220 }, (finished) => {
+          if (finished) runOnJS(onSwipeLeft)();
+        });
+      } else {
+        translateX.value = withSpring(0, { damping: 18, stiffness: 180 });
+        rotate.value = withSpring(0, { damping: 18, stiffness: 180 });
+      }
+    });
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View style={[{ width: "100%" }, cardStyle]}>
+        {children}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.swipeStamp,
+            styles.likeStamp,
+            { borderColor: colors.success },
+            likeOpacity,
+          ]}
+        >
+          <Text style={[styles.swipeStampText, { color: colors.success }]}>
+            LIKE
+          </Text>
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.swipeStamp,
+            styles.nopeStamp,
+            { borderColor: colors.error },
+            nopeOpacity,
+          ]}
+        >
+          <Text style={[styles.swipeStampText, { color: colors.error }]}>
+            NOPE
+          </Text>
+        </Animated.View>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
 export function DatingHubSection({
   profile,
   city,
@@ -212,6 +304,9 @@ export function DatingHubSection({
   const [likedEntries, setLikedEntries] = useState<LikedEntry[]>(
     () => mmkvStorage.getJSON<LikedEntry[]>(likesKey) ?? []
   );
+  const [contentHeight, setContentHeight] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const canScroll = contentHeight > viewportHeight + 1;
 
   const targetGender = showMe === "ANYONE" ? undefined : showMe;
   const profilesQuery = useDatingProfiles(
@@ -296,6 +391,16 @@ export function DatingHubSection({
     );
   };
 
+  const swipeLike = (target: DatingPublicProfile) => {
+    if (!likedEntries.some((entry) => entry.profile.id === target.id)) {
+      setLikedEntries((previous) => [
+        { profile: target, superLike: false },
+        ...previous,
+      ]);
+    }
+    advance();
+  };
+
   const discover = (
     <View style={{ gap: 12 }}>
       {profilesQuery.isLoading ? (
@@ -325,12 +430,45 @@ export function DatingHubSection({
           }
         />
       ) : (
-        <View
-          style={[
-            styles.bigCard,
-            { backgroundColor: colors.backgroundGray, borderColor: colors.border },
-          ]}
-        >
+        <View style={styles.deck}>
+          {profiles.length > 1 ? (
+            <>
+              <View
+                style={[
+                  styles.stackLayer,
+                  styles.stackBack,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.stackLayer,
+                  styles.stackMid,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+              />
+            </>
+          ) : null}
+          <SwipeCard
+            key={current.id}
+            onSwipeLeft={advance}
+            onSwipeRight={() => swipeLike(current)}
+          >
+          <View
+            style={[
+              styles.bigCard,
+              {
+                backgroundColor: colors.backgroundGray,
+                borderColor: colors.border,
+              },
+            ]}
+          >
           {current.photoUrl ? (
             <Image
               source={{ uri: current.photoUrl }}
@@ -472,6 +610,8 @@ export function DatingHubSection({
               </View>
             </View>
           </LinearGradient>
+          </View>
+          </SwipeCard>
         </View>
       )}
     </View>
@@ -587,7 +727,14 @@ export function DatingHubSection({
         gap: 12,
       }}
       stickyHeaderIndices={canInteract ? [0] : [1]}
-      showsVerticalScrollIndicator={false}
+      showsVerticalScrollIndicator={canScroll}
+      scrollEnabled={canScroll}
+      bounces={canScroll}
+      alwaysBounceVertical={false}
+      onLayout={(event) =>
+        setViewportHeight(event.nativeEvent.layout.height)
+      }
+      onContentSizeChange={(_, height) => setContentHeight(height)}
     >
       {!canInteract ? (
         <View style={{ paddingHorizontal: 20 }}>
@@ -661,6 +808,14 @@ const styles = StyleSheet.create({
   },
   reviewTitle: { fontSize: 13, fontWeight: "800" },
   reviewText: { fontSize: 12, lineHeight: 17, marginTop: 2 },
+  deck: { position: "relative", paddingTop: 8, paddingBottom: 8 },
+  stackLayer: {
+    position: "absolute",
+    borderRadius: 28,
+    borderWidth: 1,
+  },
+  stackBack: { left: 16, right: 16, top: 0, bottom: 0, opacity: 0.5 },
+  stackMid: { left: 8, right: 8, top: 4, bottom: 4, opacity: 0.75 },
   bigCard: {
     width: "100%",
     aspectRatio: 0.8,
@@ -672,6 +827,23 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
+    zIndex: 1,
+  },
+  swipeStamp: {
+    position: "absolute",
+    top: 28,
+    borderWidth: 3,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    zIndex: 5,
+  },
+  likeStamp: { left: 24, transform: [{ rotate: "-8deg" }] },
+  nopeStamp: { right: 24, transform: [{ rotate: "8deg" }] },
+  swipeStampText: {
+    fontSize: 24,
+    fontWeight: "900",
+    letterSpacing: 1,
   },
   bigCardPlaceholder: {
     ...StyleSheet.absoluteFillObject,
