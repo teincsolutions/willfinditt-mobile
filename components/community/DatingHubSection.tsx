@@ -12,13 +12,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
-import { toast } from "sonner-native";
 import {
   useDatingConversations,
-  useDatingPosts,
+  useDatingProfiles,
 } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import { apiErrorMessage, datingService } from "@/services/communityService";
@@ -27,10 +25,12 @@ import type {
   DatingConversation,
   DatingLookingFor,
   DatingMyProfile,
-  DatingPost,
+  DatingPublicProfile,
 } from "@/types/community";
+import { mmkvStorage } from "@/utils/mmkvStorage";
 
 type DatingTab = "discover" | "matches" | "likes";
+type LikedEntry = { profile: DatingPublicProfile; superLike: boolean };
 
 const ago = (iso: string) =>
   formatDistanceToNow(new Date(iso), { addSuffix: true });
@@ -116,6 +116,7 @@ function ProfileRow({
   count,
   star,
   onPress,
+  onUnlike,
 }: {
   photoUrl?: string | null;
   name: string;
@@ -123,6 +124,7 @@ function ProfileRow({
   count?: number;
   star?: boolean;
   onPress: () => void;
+  onUnlike?: () => void;
 }) {
   const { colors } = useTheme();
   return (
@@ -162,6 +164,24 @@ function ProfileRow({
       {star ? (
         <MaterialCommunityIcons name="star" size={20} color={colors.warning} />
       ) : null}
+      {onUnlike ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Unlike ${name}`}
+          hitSlop={8}
+          onPress={(event) => {
+            event.stopPropagation();
+            onUnlike();
+          }}
+          style={[styles.unlikeButton, { backgroundColor: colors.errorLight }]}
+        >
+          <MaterialCommunityIcons
+            name="heart-off-outline"
+            size={18}
+            color={colors.error}
+          />
+        </Pressable>
+      ) : null}
       <MaterialCommunityIcons
         name="chevron-right"
         size={22}
@@ -186,42 +206,44 @@ export function DatingHubSection({
 }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const likesKey = `community:dating:likes:v2:${profile.id}`;
   const [tab, setTab] = useState<DatingTab>("discover");
   const [index, setIndex] = useState(0);
-  const [likedPosts, setLikedPosts] = useState<DatingPost[]>([]);
-  const [superLiked, setSuperLiked] = useState<Set<string>>(new Set());
-  const [showComposer, setShowComposer] = useState(false);
-  const [postTitle, setPostTitle] = useState("");
-  const [postBody, setPostBody] = useState("");
-  const [postBusy, setPostBusy] = useState(false);
+  const [likedEntries, setLikedEntries] = useState<LikedEntry[]>(
+    () => mmkvStorage.getJSON<LikedEntry[]>(likesKey) ?? []
+  );
 
   const targetGender = showMe === "ANYONE" ? undefined : showMe;
-  const postsQuery = useDatingPosts(
+  const profilesQuery = useDatingProfiles(
     { gender: targetGender, city: city?.id },
     true
   );
   const conversationsQuery = useDatingConversations(canInteract);
   const conversations = conversationsQuery.data ?? [];
 
-  const posts = (
-    postsQuery.data?.pages.flatMap((page) => page.items) ?? []
-  ).filter((post) => {
-    if (post.profile.id === profile.id) return false;
-    if (showMe !== "ANYONE" && post.profile.gender !== showMe) return false;
-    return (
-      post.profile.lookingFor === "ANYONE" ||
-      post.profile.lookingFor === profile.gender
-    );
+  const profiles = (
+    profilesQuery.data?.pages.flatMap((page) => page.items) ?? []
+  ).filter((item) => {
+    if (item.id === profile.id) return false;
+    if (showMe !== "ANYONE" && item.gender !== showMe) return false;
+    return item.lookingFor === "ANYONE" || item.lookingFor === profile.gender;
   });
 
-  const current = posts[index] ?? null;
-  const caughtUp = posts.length > 0 && index >= posts.length;
+  const current = profiles[index] ?? null;
+  const caughtUp = profiles.length > 0 && index >= profiles.length;
+  const currentLike = current
+    ? likedEntries.find((entry) => entry.profile.id === current.id)
+    : undefined;
+
+  useEffect(() => {
+    mmkvStorage.setJSON(likesKey, likedEntries);
+  }, [likesKey, likedEntries]);
 
   useEffect(() => {
     setIndex(0);
   }, [city?.id, showMe]);
 
-  const advance = () => setIndex((value) => Math.min(value + 1, posts.length));
+  const advance = () => setIndex((value) => Math.min(value + 1, profiles.length));
   const rewind = () => setIndex((value) => Math.max(0, value - 1));
 
   const openChat = (conversationId: string) =>
@@ -230,9 +252,9 @@ export function DatingHubSection({
       params: { conversationId },
     });
 
-  const startChat = async (post: DatingPost) => {
+  const startChat = async (target: DatingPublicProfile) => {
     try {
-      const conversation = await datingService.startConversation(post.id);
+      const conversation = await datingService.startProfileConversation(target.id);
       await queryClient.invalidateQueries({
         queryKey: ["community", "dating", "conversations"],
       });
@@ -242,130 +264,48 @@ export function DatingHubSection({
     }
   };
 
-  const like = (post: DatingPost, superLike = false) => {
-    setLikedPosts((previous) =>
-      previous.some((item) => item.id === post.id)
-        ? previous
-        : [post, ...previous]
+  const unlike = (profileId: string) => {
+    setLikedEntries((previous) =>
+      previous.filter((entry) => entry.profile.id !== profileId)
     );
-    if (superLike) {
-      setSuperLiked((previous) => new Set(previous).add(post.id));
+  };
+
+  const toggleLike = (target: DatingPublicProfile) => {
+    const existing = likedEntries.find((entry) => entry.profile.id === target.id);
+    if (existing) {
+      unlike(target.id);
+      return;
     }
+    setLikedEntries((previous) => [{ profile: target, superLike: false }, ...previous]);
     advance();
   };
 
-  const handleCreatePost = async () => {
-    if (postTitle.trim().length < 3) {
-      Alert.alert("Add a headline", "Your introduction needs a short headline.");
+  const toggleSuper = (target: DatingPublicProfile) => {
+    const existing = likedEntries.find((entry) => entry.profile.id === target.id);
+    if (!existing) {
+      setLikedEntries((previous) => [{ profile: target, superLike: true }, ...previous]);
+      advance();
       return;
     }
-    if (postBody.trim().length < 10) {
-      Alert.alert("Add a little more", "Write at least 10 characters about yourself.");
-      return;
-    }
-    setPostBusy(true);
-    try {
-      await datingService.createPost({
-        title: postTitle.trim(),
-        body: postBody.trim(),
-      });
-      setPostTitle("");
-      setPostBody("");
-      setShowComposer(false);
-      await queryClient.invalidateQueries({
-        queryKey: ["community", "dating", "posts"],
-      });
-      toast.success("Introduction shared");
-    } catch (error) {
-      Alert.alert(
-        "Could not share introduction",
-        apiErrorMessage(error, "Please check your introduction and try again.")
-      );
-    } finally {
-      setPostBusy(false);
-    }
+    setLikedEntries((previous) =>
+      previous.map((entry) =>
+        entry.profile.id === target.id
+          ? { ...entry, superLike: !entry.superLike }
+          : entry
+      )
+    );
   };
 
   const discover = (
     <View style={{ gap: 12 }}>
-      {canInteract ? (
-        <View style={styles.composerTriggerRow}>
-          <Pressable
-            onPress={() => setShowComposer((value) => !value)}
-            style={[
-              styles.shareButton,
-              {
-                backgroundColor: showComposer ? colors.primaryLight : colors.background,
-                borderColor: showComposer ? colors.primary : colors.border,
-              },
-            ]}
-          >
-            <MaterialCommunityIcons
-              name={showComposer ? "close" : "plus"}
-              size={17}
-              color={colors.primary}
-            />
-            <Text style={[styles.shareButtonText, { color: colors.primary }]}>
-              {showComposer ? "Cancel" : "Share intro"}
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {showComposer && canInteract ? (
-        <View
-          style={[
-            styles.composer,
-            { backgroundColor: colors.background, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.composerTitle, { color: colors.text }]}>
-            Share an introduction
-          </Text>
-          <TextInput
-            value={postTitle}
-            onChangeText={setPostTitle}
-            placeholder="Headline"
-            placeholderTextColor={colors.placeholder}
-            maxLength={120}
-            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-          />
-          <TextInput
-            value={postBody}
-            onChangeText={setPostBody}
-            multiline
-            textAlignVertical="top"
-            placeholder="A short introduction…"
-            placeholderTextColor={colors.placeholder}
-            maxLength={500}
-            style={[
-              styles.input,
-              styles.textArea,
-              { color: colors.text, borderColor: colors.border },
-            ]}
-          />
-          <Pressable
-            disabled={postBusy}
-            onPress={() => void handleCreatePost()}
-            style={[styles.primaryButton, { backgroundColor: colors.primary }]}
-          >
-            {postBusy ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.primaryButtonText}>Share introduction</Text>
-            )}
-          </Pressable>
-        </View>
-      ) : null}
-
-      {postsQuery.isLoading ? (
+      {profilesQuery.isLoading ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
-      ) : postsQuery.isError ? (
+      ) : profilesQuery.isError ? (
         <EmptyState
           icon="cloud-alert-outline"
           title="Could not load profiles"
           text="Check your connection and try again."
-          action={{ label: "Try again", onPress: () => void postsQuery.refetch() }}
+          action={{ label: "Try again", onPress: () => void profilesQuery.refetch() }}
         />
       ) : caughtUp ? (
         <EmptyState
@@ -391,16 +331,16 @@ export function DatingHubSection({
             { backgroundColor: colors.backgroundGray, borderColor: colors.border },
           ]}
         >
-          {current.profile.photoUrl ? (
+          {current.photoUrl ? (
             <Image
-              source={{ uri: current.profile.photoUrl }}
+              source={{ uri: current.photoUrl }}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
             />
           ) : (
             <View style={[styles.bigCardPlaceholder, { backgroundColor: colors.primaryLight }]}>
               <Text style={[styles.bigCardInitials, { color: colors.primary }]}>
-                {initials(current.profile.nickname)}
+                {initials(current.nickname)}
               </Text>
             </View>
           )}
@@ -410,7 +350,7 @@ export function DatingHubSection({
             style={styles.cardGradient}
           >
             <View style={styles.cardTopRow}>
-              {current.profile.verified ? (
+              {current.verified ? (
                 <View style={styles.verifiedBadge}>
                   <MaterialCommunityIcons
                     name="check-decagram"
@@ -428,8 +368,8 @@ export function DatingHubSection({
                 hitSlop={8}
                 onPress={() =>
                   Alert.alert(
-                    `${current.profile.nickname}, ${current.profile.age}`,
-                    current.title,
+                    `${current.nickname}, ${current.age}`,
+                    current.about || "Dating profile",
                     canInteract
                       ? [
                           {
@@ -452,7 +392,7 @@ export function DatingHubSection({
 
             <View style={styles.cardInfo}>
               <Text style={styles.cardName}>
-                {current.profile.nickname}, {current.profile.age}
+                {current.nickname}, {current.age}
               </Text>
               <View style={styles.cardMetaRow}>
                 <MaterialCommunityIcons
@@ -471,11 +411,15 @@ export function DatingHubSection({
                   color="#fff"
                 />
                 <Text style={styles.cardMetaText} numberOfLines={1}>
-                  {current.title}
+                  {current.lookingFor === "WOMAN"
+                    ? "Looking for a woman"
+                    : current.lookingFor === "MAN"
+                      ? "Looking for a man"
+                      : "Open to anyone"}
                 </Text>
               </View>
               <Text style={styles.cardAbout} numberOfLines={2}>
-                {current.body}
+                {current.about || "No introduction yet."}
               </Text>
 
               <View style={styles.cardActions}>
@@ -500,17 +444,27 @@ export function DatingHubSection({
                   <MaterialCommunityIcons name="close" size={27} color={colors.primary} />
                 </Pressable>
                 <Pressable
-                  onPress={() => like(current)}
+                  accessibilityRole="button"
+                  accessibilityLabel={currentLike ? "Unlike" : "Like"}
+                  onPress={() => toggleLike(current)}
                   style={[styles.actionButton, { backgroundColor: colors.primary }]}
                 >
-                  <MaterialCommunityIcons name="heart" size={25} color="#fff" />
+                  <MaterialCommunityIcons
+                    name={currentLike ? "heart" : "heart-outline"}
+                    size={25}
+                    color="#fff"
+                  />
                 </Pressable>
                 <Pressable
-                  onPress={() => like(current, true)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    currentLike?.superLike ? "Remove super like" : "Super like"
+                  }
+                  onPress={() => toggleSuper(current)}
                   style={[styles.actionButton, { backgroundColor: "#FFF8DE" }]}
                 >
                   <MaterialCommunityIcons
-                    name="star"
+                    name={currentLike?.superLike ? "star" : "star-outline"}
                     size={24}
                     color={colors.warning}
                   />
@@ -556,21 +510,31 @@ export function DatingHubSection({
 
   const likes = (
     <View style={{ gap: 10 }}>
-      {likedPosts.length === 0 ? (
+      {likedEntries.length === 0 ? (
         <EmptyState
           icon="heart-outline"
           title="No likes yet"
           text="Profiles you like from Discover will appear here."
         />
       ) : (
-        likedPosts.map((post) => (
+        likedEntries.map(({ profile: likedProfile, superLike }) => (
           <ProfileRow
-            key={post.id}
-            photoUrl={post.profile.photoUrl}
-            name={`${post.profile.nickname}, ${post.profile.age}`}
-            meta={[post.city?.name, post.title].filter(Boolean).join(" · ")}
-            star={superLiked.has(post.id)}
-            onPress={() => (canInteract ? void startChat(post) : undefined)}
+            key={likedProfile.id}
+            photoUrl={likedProfile.photoUrl}
+            name={`${likedProfile.nickname}, ${likedProfile.age}`}
+            meta={
+              likedProfile.city?.name ||
+              (likedProfile.lookingFor === "WOMAN"
+                ? "Looking for a woman"
+                : likedProfile.lookingFor === "MAN"
+                  ? "Looking for a man"
+                  : "Open to anyone")
+            }
+            star={superLike}
+            onPress={() =>
+              canInteract ? void startChat(likedProfile) : undefined
+            }
+            onUnlike={() => unlike(likedProfile.id)}
           />
         ))
       )}
@@ -606,7 +570,7 @@ export function DatingHubSection({
         />
         <TabButton
           label="Likes"
-          count={likedPosts.length}
+          count={likedEntries.length}
           active={tab === "likes"}
           onPress={() => setTab("likes")}
         />
@@ -697,36 +661,6 @@ const styles = StyleSheet.create({
   },
   reviewTitle: { fontSize: 13, fontWeight: "800" },
   reviewText: { fontSize: 12, lineHeight: 17, marginTop: 2 },
-  composerTriggerRow: { alignItems: "flex-end" },
-  shareButton: {
-    minHeight: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  shareButtonText: { fontSize: 12.5, fontWeight: "800" },
-  composer: { borderWidth: 1, borderRadius: 18, padding: 15 },
-  composerTitle: { fontSize: 17, fontWeight: "800" },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 13,
-    minHeight: 48,
-    fontSize: 14,
-    marginTop: 8,
-  },
-  textArea: { minHeight: 96, paddingTop: 12, paddingBottom: 12 },
-  primaryButton: {
-    minHeight: 48,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 12,
-  },
-  primaryButtonText: { color: "#fff", fontSize: 15, fontWeight: "800" },
   bigCard: {
     width: "100%",
     aspectRatio: 0.8,
@@ -851,4 +785,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   rowBadgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  unlikeButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

@@ -14,6 +14,7 @@ import type {
   DatingPost,
   DatingPostInput,
   DatingProfileInput,
+  DatingPublicProfile,
   EventFormConfig,
   EventPost,
   EventPostInput,
@@ -216,11 +217,26 @@ export const datingService = {
   }): Promise<CursorPage<DatingPost>> =>
     (await api.get(`${V1}/dating/posts`, { params })).data,
 
+  listProfiles: async (params: {
+    city?: string;
+    gender?: DatingGender;
+    lookingFor?: DatingLookingFor;
+    cursor?: string;
+  }): Promise<CursorPage<DatingPublicProfile>> =>
+    (await api.get(`${V1}/dating/profiles`, { params })).data,
+
   createPost: async (input: DatingPostInput): Promise<DatingPost> =>
     (await api.post(`${V1}/dating/posts`, input)).data.data,
 
   startConversation: async (postId: string): Promise<DatingConversation> =>
     (await api.post(`${V1}/dating/posts/${postId}/conversations`)).data.data,
+
+  startProfileConversation: async (
+    profileId: string
+  ): Promise<DatingConversation> =>
+    (
+      await api.post(`${V1}/dating/profiles/${profileId}/conversations`)
+    ).data.data,
 
   listConversations: async (): Promise<DatingConversation[]> =>
     (await api.get(`${V1}/dating/conversations`)).data.items,

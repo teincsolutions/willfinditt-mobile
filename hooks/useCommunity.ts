@@ -191,6 +191,23 @@ export const useDatingPosts = (
     enabled,
   });
 
+export const useDatingProfiles = (
+  filters: {
+    city?: string;
+    gender?: DatingGender;
+    lookingFor?: DatingLookingFor;
+  },
+  enabled = true
+) =>
+  useInfiniteQuery({
+    queryKey: ["community", "dating", "profiles", filters],
+    queryFn: ({ pageParam }) =>
+      datingService.listProfiles({ ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled,
+  });
+
 export const useDatingConversations = (enabled = true) => {
   const myKey = useMyKey();
   return useQuery({
