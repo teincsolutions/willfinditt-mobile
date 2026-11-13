@@ -478,8 +478,14 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
   },
-  pillsRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
+  pillsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexWrap: "nowrap",
+  },
   pill: {
+    flexShrink: 1,
     minHeight: 32,
     borderRadius: 16,
     borderWidth: 1,

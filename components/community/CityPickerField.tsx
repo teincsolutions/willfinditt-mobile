@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 15, fontWeight: "700" },
   cardSub: { fontSize: 13, marginTop: 2 },
   compact: {
-    alignSelf: "flex-start",
+    flexShrink: 1,
     minHeight: 32,
     borderWidth: 1,
     borderRadius: 16,
@@ -249,5 +249,10 @@ const styles = StyleSheet.create({
     gap: 4,
     maxWidth: "100%",
   },
-  compactText: { fontSize: 11.5, fontWeight: "700", maxWidth: 130 },
+  compactText: {
+    flexShrink: 1,
+    fontSize: 11.5,
+    fontWeight: "700",
+    maxWidth: 100,
+  },
 });
