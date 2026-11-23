@@ -4,6 +4,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { SectionGate } from "@/components/community/SectionGate";
+import { OwnerPostActions } from "@/components/community/OwnerPostActions";
 import { KindBadge } from "@/components/community/CommunityCards";
 import {
   ChatButton,
@@ -49,6 +50,7 @@ function Detail({ readOnly }: { readOnly: boolean }) {
         )}
       </View>
       <Text style={[styles.title, { color: colors.text }]}>{post.title}</Text>
+      <OwnerPostActions kind="lost" id={post.id} />
 
       {post.images.length > 0 && (
         <View style={styles.gallery}>

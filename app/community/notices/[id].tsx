@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SectionGate } from "@/components/community/SectionGate";
+import { OwnerPostActions } from "@/components/community/OwnerPostActions";
 import {
   ago,
   noticeCover,
@@ -167,6 +168,8 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
             {ago(post.createdAt)}
           </Text>
         </View>
+
+        <OwnerPostActions kind="notice" id={post.id} />
 
         {cover ? (
           <Image source={{ uri: cover }} style={styles.hero} contentFit="cover" />
