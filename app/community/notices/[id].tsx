@@ -1,7 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
@@ -15,6 +14,10 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SectionGate } from "@/components/community/SectionGate";
+import {
+  PhotoCarousel,
+  type CarouselPhoto,
+} from "@/components/community/PhotoCarousel";
 import {
   ago,
   noticeCover,
@@ -101,9 +104,14 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
 
   const cover = noticeCover(post);
   const deceased = post.images.find((image) => image.role === "DECEASED_PHOTO");
-  const gallery = post.images.filter(
-    (image) => image.url && image.url !== cover,
-  );
+  const roleLabel: Record<string, string> = {
+    DECEASED_PHOTO: "In loving memory",
+    POSTER: "Funeral poster / obituary",
+  };
+  const photos: CarouselPhoto[] = [
+    ...post.images.filter((image) => image.url === cover),
+    ...post.images.filter((image) => image.url && image.url !== cover),
+  ].map((image) => ({ url: image.url as string, label: roleLabel[image.role] }));
   const hasDetails = Boolean(post.eventAt || post.venue || post.city);
 
   return (
@@ -168,9 +176,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
           </Text>
         </View>
 
-        {cover ? (
-          <Image source={{ uri: cover }} style={styles.hero} contentFit="cover" />
-        ) : null}
+        <PhotoCarousel photos={photos} aspectRatio={1.12} />
 
         {deceased ? (
           <View style={[styles.memoryChip, { backgroundColor: colors.backgroundGray }]}>
@@ -212,19 +218,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
           </View>
         ) : null}
 
-        {gallery.length > 0 ? (
-          <View style={styles.gallery}>
-            {gallery.map((image) => (
-              <Image
-                key={`${image.role}-${image.sortOrder}`}
-                source={{ uri: image.url ?? undefined }}
-                style={styles.galleryImage}
-                contentFit="cover"
-              />
-            ))}
-          </View>
-        ) : null}
-
+        
         <Pressable
           onPress={() =>
             router.push({
@@ -393,13 +387,6 @@ const styles = StyleSheet.create({
   authorName: { fontSize: 15, fontWeight: "600", flexShrink: 1 },
   divider: { width: 1, height: 17, marginHorizontal: 4 },
   authorTime: { fontSize: 13 },
-  hero: {
-    width: "100%",
-    aspectRatio: 1.12,
-    borderRadius: 22,
-    backgroundColor: "#F2F2F7",
-    marginBottom: 14,
-  },
   memoryChip: {
     alignSelf: "flex-start",
     flexDirection: "row",
@@ -415,8 +402,6 @@ const styles = StyleSheet.create({
   infoCard: { borderRadius: 18, padding: 15, gap: 11, marginBottom: 18 },
   infoRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   infoText: { flex: 1, fontSize: 14, lineHeight: 20 },
-  gallery: { flexDirection: "row", flexWrap: "wrap", gap: 9, marginBottom: 18 },
-  galleryImage: { width: "31%", aspectRatio: 1, borderRadius: 13, backgroundColor: "#F2F2F7" },
   authorCard: {
     flexDirection: "row",
     alignItems: "center",
