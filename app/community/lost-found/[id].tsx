@@ -1,10 +1,10 @@
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Image } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { SectionGate } from "@/components/community/SectionGate";
 import { OwnerPostActions } from "@/components/community/OwnerPostActions";
+import { PhotoCarousel } from "@/components/community/PhotoCarousel";
 import { KindBadge } from "@/components/community/CommunityCards";
 import {
   ChatButton,
@@ -50,15 +50,13 @@ function Detail({ readOnly }: { readOnly: boolean }) {
         )}
       </View>
       <Text style={[styles.title, { color: colors.text }]}>{post.title}</Text>
-      <OwnerPostActions kind="lost" id={post.id} />
+      <OwnerPostActions kind="lost" id={post.id} readOnly={readOnly} />
 
-      {post.images.length > 0 && (
-        <View style={styles.gallery}>
-          {post.images.map((img) => (
-            <Image key={img.sortOrder} source={{ uri: img.url ?? undefined }} style={styles.thumb} contentFit="cover" />
-          ))}
-        </View>
-      )}
+      <PhotoCarousel
+        photos={post.images
+          .filter((img) => img.url)
+          .map((img) => ({ url: img.url as string }))}
+      />
 
       <View style={[styles.box, { borderColor: colors.border }]}>
         {(post.place || post.city) && (
@@ -124,7 +122,5 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     overflow: "hidden",
   },
-  gallery: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
-  thumb: { width: "48%", aspectRatio: 1, borderRadius: 10 },
   box: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 16 },
 });

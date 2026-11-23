@@ -31,7 +31,16 @@ const config = {
  * it. Ownership is checked with the owner-only endpoint (a 404 for anyone
  * else), so nothing changes for other viewers.
  */
-export function OwnerPostActions({ kind, id }: { kind: Kind; id: string }) {
+export function OwnerPostActions({
+  kind,
+  id,
+  readOnly = false,
+}: {
+  kind: Kind;
+  id: string;
+  /** READ_ONLY sections reject edits and deletes, so show no controls. */
+  readOnly?: boolean;
+}) {
   const { colors } = useTheme();
   const { isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
@@ -46,7 +55,7 @@ export function OwnerPostActions({ kind, id }: { kind: Kind; id: string }) {
     staleTime: 60_000,
   });
 
-  if (!isAuthenticated || !mine.data) return null;
+  if (readOnly || !isAuthenticated || !mine.data) return null;
 
   const confirmDelete = () =>
     Alert.alert(
