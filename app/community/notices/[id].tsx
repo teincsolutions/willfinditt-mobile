@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SectionGate } from "@/components/community/SectionGate";
+import { OwnerPostActions } from "@/components/community/OwnerPostActions";
 import {
   PhotoCarousel,
   type CarouselPhoto,
@@ -175,6 +176,8 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
             {ago(post.createdAt)}
           </Text>
         </View>
+
+        <OwnerPostActions kind="notice" id={post.id} readOnly={readOnly} />
 
         <PhotoCarousel photos={photos} aspectRatio={1.12} />
 
