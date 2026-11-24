@@ -29,7 +29,8 @@ const config = {
 /**
  * Edit and Delete on the post itself, shown only to the person who posted
  * it. Ownership is checked with the owner-only endpoint (a 404 for anyone
- * else), so nothing changes for other viewers.
+ * else), so nothing changes for other viewers. A notice shared by link only
+ * also gets a one-tap "Make public".
  */
 export function OwnerPostActions({
   kind,
@@ -45,17 +46,21 @@ export function OwnerPostActions({
   const { isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const c = config[kind];
 
   const mine = useQuery({
     queryKey: ["community", "owner-check", kind, id],
-    queryFn: async (): Promise<{ status?: string }> => c.getMine(id),
+    queryFn: async (): Promise<{ status?: string; visibility?: string }> => c.getMine(id),
     enabled: isAuthenticated && Boolean(id),
     retry: false,
     staleTime: 60_000,
   });
 
   if (readOnly || !isAuthenticated || !mine.data) return null;
+
+  const editable = c.canEdit(mine.data.status);
+  const linkOnly = kind === "notice" && mine.data.visibility === "UNLISTED" && editable;
 
   const confirmDelete = () =>
     Alert.alert(
@@ -83,50 +88,107 @@ export function OwnerPostActions({
       ],
     );
 
+  const confirmMakePublic = () =>
+    Alert.alert(
+      "Make this notice public?",
+      "Everyone will be able to find it in Notices and search. You can change this later with Edit.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Make public",
+          onPress: async () => {
+            setPublishing(true);
+            try {
+              await noticesService.update(id, { visibility: "PUBLIC" });
+              await queryClient.invalidateQueries({ queryKey: ["community"] });
+              toast.success("Your notice is now public");
+            } catch {
+              toast.error("Could not change it. Please try again.");
+            } finally {
+              setPublishing(false);
+            }
+          },
+        },
+      ],
+    );
+
   return (
-    <View style={[styles.bar, { backgroundColor: colors.primaryLight }]}>
-      <MaterialCommunityIcons name="account-check-outline" size={18} color={colors.primary} />
-      <Text style={[styles.label, { color: colors.text }]}>Your post</Text>
-      {c.canEdit(mine.data.status) ? (
+    <View style={[styles.box, { backgroundColor: colors.primaryLight }]}>
+      <View style={styles.row}>
+        <MaterialCommunityIcons name="account-check-outline" size={18} color={colors.primary} />
+        <Text style={[styles.label, { color: colors.text }]}>Your post</Text>
+        {editable ? (
+          <Pressable
+            onPress={() => router.push({ pathname: c.editPath, params: { edit: id } })}
+            style={[styles.button, { borderColor: colors.primary }]}
+            hitSlop={6}
+            accessibilityRole="button"
+          >
+            <MaterialCommunityIcons name="pencil-outline" size={16} color={colors.primary} />
+            <Text style={[styles.buttonText, { color: colors.primary }]}>Edit</Text>
+          </Pressable>
+        ) : null}
         <Pressable
-          onPress={() => router.push({ pathname: c.editPath, params: { edit: id } })}
-          style={[styles.button, { borderColor: colors.primary }]}
+          onPress={confirmDelete}
+          disabled={deleting}
+          style={[styles.button, { borderColor: colors.error }]}
           hitSlop={6}
           accessibilityRole="button"
         >
-          <MaterialCommunityIcons name="pencil-outline" size={16} color={colors.primary} />
-          <Text style={[styles.buttonText, { color: colors.primary }]}>Edit</Text>
+          {deleting ? (
+            <ActivityIndicator size="small" color={colors.error} />
+          ) : (
+            <MaterialCommunityIcons name="trash-can-outline" size={16} color={colors.error} />
+          )}
+          <Text style={[styles.buttonText, { color: colors.error }]}>Delete</Text>
         </Pressable>
+      </View>
+
+      {linkOnly ? (
+        <View style={[styles.row, styles.linkRow, { borderTopColor: colors.border }]}>
+          <MaterialCommunityIcons name="link-variant" size={16} color={colors.textGray} />
+          <Text style={[styles.hint, { color: colors.textGray }]}>
+            Only people with the link can see this
+          </Text>
+          <Pressable
+            onPress={confirmMakePublic}
+            disabled={publishing}
+            style={[styles.button, styles.solid, { backgroundColor: colors.primary }]}
+            hitSlop={6}
+            accessibilityRole="button"
+          >
+            {publishing ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <MaterialCommunityIcons name="earth" size={16} color="#fff" />
+            )}
+            <Text style={[styles.buttonText, { color: "#fff" }]}>Make public</Text>
+          </Pressable>
+        </View>
       ) : null}
-      <Pressable
-        onPress={confirmDelete}
-        disabled={deleting}
-        style={[styles.button, { borderColor: colors.error }]}
-        hitSlop={6}
-        accessibilityRole="button"
-      >
-        {deleting ? (
-          <ActivityIndicator size="small" color={colors.error} />
-        ) : (
-          <MaterialCommunityIcons name="trash-can-outline" size={16} color={colors.error} />
-        )}
-        <Text style={[styles.buttonText, { color: colors.error }]}>Delete</Text>
-      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
+  box: {
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 9,
     marginBottom: 14,
   },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  linkRow: {
+    marginTop: 9,
+    paddingTop: 9,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   label: { flex: 1, fontSize: 13, fontWeight: "700" },
+  hint: { flex: 1, fontSize: 12 },
   button: {
     flexDirection: "row",
     alignItems: "center",
@@ -136,5 +198,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
+  solid: { borderWidth: 0, paddingVertical: 6 },
   buttonText: { fontSize: 13, fontWeight: "700" },
 });
