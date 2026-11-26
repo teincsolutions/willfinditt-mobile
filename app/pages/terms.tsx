@@ -94,6 +94,11 @@ export default function TermsScreen() {
         contentWidth={width - spacing.lg * 2}
         source={{ html: page.content }}
         tagsStyles={htmlStyles}
+        // Pages come from the CMS and can carry fixed colours (About Us was
+        // saved in white, so it was invisible on a light phone). Use the
+        // app theme colours instead.
+        baseStyle={{ color: colors.text }}
+        ignoredStyles={["color", "backgroundColor"]}
       />
     </ScrollView>
   );
