@@ -60,6 +60,35 @@ export function useOTAUpdates(
   const currentUpdateId = Updates.updateId ?? undefined;
 
   /**
+   * Fetch the latest update bundle and mark it ready to apply.
+   * Kept free of state dependencies so checkForUpdates can call it directly
+   * on mount when autoDownload is true without hitting a stale closure or
+   * re-triggering the mount effect.
+   */
+  const performDownload = useCallback(async () => {
+    try {
+      setStatus("downloading");
+      setError(null);
+
+      const result = await Updates.fetchUpdateAsync();
+
+      if (result.isNew) {
+        setIsUpdatePending(true);
+        setStatus("ready");
+        console.log("OTA Updates: Update downloaded and ready");
+      } else {
+        setStatus("up-to-date");
+        console.log("OTA Updates: Already on latest version");
+      }
+    } catch (err) {
+      const error = err as Error;
+      console.error("OTA Updates: Error downloading update", error);
+      setError(error);
+      setStatus("error");
+    }
+  }, []);
+
+  /**
    * Check for available updates
    */
   const checkForUpdates = useCallback(async () => {
@@ -88,9 +117,9 @@ export function useOTAUpdates(
           manifestId: update.manifest?.id,
         });
 
-        // Auto-download if enabled
+        // Auto-download immediately without reading stale isUpdateAvailable state
         if (autoDownload) {
-          await downloadUpdate();
+          await performDownload();
         }
       } else {
         setIsUpdateAvailable(false);
@@ -104,7 +133,7 @@ export function useOTAUpdates(
       setError(error);
       setStatus("error");
     }
-  }, [autoDownload]);
+  }, [autoDownload, performDownload]);
 
   /**
    * Download available update
@@ -115,27 +144,8 @@ export function useOTAUpdates(
       return;
     }
 
-    try {
-      setStatus("downloading");
-      setError(null);
-
-      const result = await Updates.fetchUpdateAsync();
-
-      if (result.isNew) {
-        setIsUpdatePending(true);
-        setStatus("ready");
-        console.log("OTA Updates: Update downloaded and ready");
-      } else {
-        setStatus("up-to-date");
-        console.log("OTA Updates: Already on latest version");
-      }
-    } catch (err) {
-      const error = err as Error;
-      console.error("OTA Updates: Error downloading update", error);
-      setError(error);
-      setStatus("error");
-    }
-  }, [isUpdateAvailable]);
+    await performDownload();
+  }, [isUpdateAvailable, performDownload]);
 
   /**
    * Reload app to apply downloaded update
@@ -215,7 +225,7 @@ export async function checkForUpdatesWithAlert(): Promise<void> {
                     },
                   ]
                 );
-              } catch (error) {
+              } catch {
                 Alert.alert(
                   "Download Failed",
                   "Failed to download the update. Please try again later."
@@ -228,7 +238,7 @@ export async function checkForUpdatesWithAlert(): Promise<void> {
     } else {
       Alert.alert("You're Up to Date", "You are using the latest version of the app.");
     }
-  } catch (error) {
+  } catch {
     Alert.alert(
       "Check Failed",
       "Unable to check for updates. Please try again later."

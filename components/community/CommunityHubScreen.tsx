@@ -1,9 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Pressable,
   RefreshControl,
@@ -17,6 +19,7 @@ import type {
   NativeSyntheticEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { toast } from "sonner-native";
 import { BottomNav } from "@/components/navigation/BottomNav";
 import {
   CommunityHeader,
@@ -25,6 +28,7 @@ import {
 import {
   LostFoundCard,
   NoticeCard,
+  noticeCover,
 } from "@/components/community/CommunityCards";
 import { CityPickerField } from "@/components/community/CityPickerField";
 import { promptLogin } from "@/components/community/ContactButtons";
@@ -35,6 +39,7 @@ import {
   useLostFound,
   useLostFoundFormConfig,
   useLostFoundSuggestions,
+  useMinePages,
   useMyKey,
   useNoticeFormConfig,
   useNotices,
@@ -43,7 +48,7 @@ import {
 } from "@/hooks/useCommunity";
 import { useNotificationCount } from "@/hooks/useOneNightNotifications";
 import { useTheme } from "@/hooks/useTheme";
-import { noticesService } from "@/services/communityService";
+import { apiErrorMessage, noticesService } from "@/services/communityService";
 import type {
   CityRef,
   EventPost,
@@ -155,7 +160,9 @@ export default function CommunityHubScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { isAuthenticated, user } = useAuth();
+  const queryClient = useQueryClient();
   const myKey = useMyKey();
+  const [publishingId, setPublishingId] = useState<string | null>(null);
 
   const sections = useSections();
   const stateOf = (key: string) =>
@@ -202,6 +209,45 @@ export default function CommunityHubScreen() {
     enabled: isAuthenticated && isOpen(noticesState),
     retry: false,
   });
+
+  const myNoticesQuery = useMinePages<EventPost>(
+    [...myKey, "notices"],
+    noticesService.mine,
+    isAuthenticated && Boolean(user?.id) && noticesOpen,
+  );
+  const myUnlistedNotices = useMemo(
+    () =>
+      (myNoticesQuery.data?.pages.flatMap((page) => page.items) ?? []).filter(
+        (post) =>
+          (post.status ?? "ACTIVE") === "ACTIVE" &&
+          post.visibility === "UNLISTED",
+      ),
+    [myNoticesQuery.data],
+  );
+
+  const confirmMakePublic = (post: EventPost) =>
+    Alert.alert(
+      "Make this notice public?",
+      "Everyone will be able to find it in Events & Notices and search. You can change this later with Edit.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Make public",
+          onPress: async () => {
+            setPublishingId(post.id);
+            try {
+              await noticesService.update(post.id, { visibility: "PUBLIC" });
+              await queryClient.invalidateQueries({ queryKey: ["community"] });
+              toast.success("Your notice is now public");
+            } catch (error) {
+              toast.error(apiErrorMessage(error, "Could not update visibility"));
+            } finally {
+              setPublishingId(null);
+            }
+          },
+        },
+      ],
+    );
 
   const noticesQuery = useNotices(
     {
@@ -380,8 +426,26 @@ export default function CommunityHubScreen() {
                 ? "Post notices, share updates, or find lost items."
                 : "Post notices, share updates, or find lost items."}
             </Text>
-            {!isAuthenticated ? (
-              <View style={styles.joinActions}>
+            <View style={styles.joinActions}>
+              {isAuthenticated ? (
+                <Pressable
+                  onPress={() => router.push("/community-profile")}
+                  style={[
+                    styles.joinSecondary,
+                    { backgroundColor: colors.background, borderColor: colors.border },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <MaterialCommunityIcons
+                    name="text-box-multiple-outline"
+                    size={17}
+                    color={colors.primary}
+                  />
+                  <Text style={[styles.joinSecondaryText, { color: colors.text }]}>
+                    My posts
+                  </Text>
+                </Pressable>
+              ) : (
                 <Pressable
                   onPress={promptLogin}
                   style={[
@@ -393,8 +457,8 @@ export default function CommunityHubScreen() {
                     Sign in
                   </Text>
                 </Pressable>
-              </View>
-            ) : null}
+              )}
+            </View>
           </View>
           <View style={styles.bullhorn}>
             <MaterialCommunityIcons
@@ -457,6 +521,72 @@ export default function CommunityHubScreen() {
           variant="card"
         />
       )}
+
+      {activeTab === "notices" && !search && myUnlistedNotices.length > 0 ? (
+        <View
+          style={[
+            styles.unlistedBox,
+            { backgroundColor: colors.background, borderColor: colors.border },
+          ]}
+        >
+          <View style={styles.unlistedHeader}>
+            <MaterialCommunityIcons name="link-variant" size={16} color={colors.primary} />
+            <Text style={[styles.unlistedHeading, { color: colors.text }]}>
+              Your private (link-only) notices
+            </Text>
+          </View>
+          <Text style={[styles.unlistedSubtext, { color: colors.textGray }]}>
+            Hidden from the public list — tap Make public when ready to share with everyone.
+          </Text>
+          {myUnlistedNotices.map((post, idx) => {
+            const cover = noticeCover(post);
+            const busy = publishingId === post.id;
+            return (
+              <View
+                key={post.id}
+                style={[
+                  styles.unlistedRow,
+                  idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+                ]}
+              >
+                <Pressable
+                  style={styles.unlistedMain}
+                  onPress={() =>
+                    router.push({ pathname: "/community/notices/[id]", params: { id: post.id } })
+                  }
+                >
+                  <View style={[styles.unlistedThumb, { backgroundColor: colors.backgroundGray }]}>
+                    {cover ? (
+                      <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    ) : (
+                      <MaterialCommunityIcons name="bullhorn-outline" size={18} color={colors.textGray} />
+                    )}
+                  </View>
+                  <Text style={[styles.unlistedTitle, { color: colors.text }]} numberOfLines={2}>
+                    {post.title}
+                  </Text>
+                </Pressable>
+                {canPostNotices ? (
+                  <Pressable
+                    onPress={() => confirmMakePublic(post)}
+                    disabled={busy}
+                    style={[styles.makePublicPill, { backgroundColor: colors.primary }]}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                  >
+                    {busy ? (
+                      <ActivityIndicator size="small" color="#fff" />
+                    ) : (
+                      <MaterialCommunityIcons name="earth" size={15} color="#fff" />
+                    )}
+                    <Text style={styles.makePublicPillText}>Make public</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
     </View>
   );
 
@@ -502,7 +632,12 @@ export default function CommunityHubScreen() {
           activeQuery ? (
             <RefreshControl
               refreshing={activeQuery.isRefetching}
-              onRefresh={activeQuery.refetch}
+              onRefresh={() => {
+                void activeQuery.refetch();
+                if (activeTab === "notices" && isAuthenticated && Boolean(user?.id) && noticesOpen) {
+                  void myNoticesQuery.refetch();
+                }
+              }}
               tintColor={colors.primary}
             />
           ) : undefined
@@ -664,6 +799,8 @@ const styles = StyleSheet.create({
   joinText: { fontSize: 14, lineHeight: 20, marginTop: 2 },
   joinActions: { flexDirection: "row", gap: 8, marginTop: 12, flexWrap: "wrap" },
   joinSecondary: {
+    flexDirection: "row",
+    gap: 6,
     borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 16,
@@ -672,6 +809,67 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   joinSecondaryText: { fontSize: 14, fontWeight: "700" },
+  unlistedBox: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 13,
+    marginBottom: 14,
+    gap: 6,
+  },
+  unlistedHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  unlistedHeading: {
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  unlistedSubtext: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 2,
+  },
+  unlistedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingTop: 8,
+    paddingBottom: 2,
+  },
+  unlistedMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minWidth: 0,
+  },
+  unlistedThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 8,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  unlistedTitle: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  makePublicPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  makePublicPillText: {
+    color: "#fff",
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
   bullhorn: { position: "absolute", right: 2, bottom: -2, width: 100, height: 110 },
   spark: { position: "absolute", height: 3, borderRadius: 3, opacity: 0.9 },
   sparkOne: { width: 18, top: 14, left: -2, transform: [{ rotate: "-28deg" }] },

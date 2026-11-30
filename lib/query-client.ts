@@ -39,9 +39,8 @@ export const mmkvPersister = createMMKVPersister();
 export const persistOptions = {
   persister: mmkvPersister,
   maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-  // Bumped to drop older cached feature-flag snapshots (Dating could remain
-  // OFF in the persisted cache after the server flag was enabled).
-  buster: "v2", // Change this to force cache invalidation on app updates
+  // Bumped to drop older cached CMS page / feature-flag snapshots on update.
+  buster: "v3", // Change this to force cache invalidation on app updates
 };
 
 export default queryClient;

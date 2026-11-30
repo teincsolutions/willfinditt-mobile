@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -106,8 +107,36 @@ function NoticeRow({
   refresh: () => void;
 }) {
   const { colors } = useTheme();
+  const [publishing, setPublishing] = useState(false);
   const cover = noticeCover(post);
   const takenDown = post.status === "SUSPENDED" || post.status === "REJECTED";
+  const linkOnly = post.visibility === "UNLISTED";
+  const canMakePublic = canEdit && !takenDown && linkOnly;
+
+  const confirmMakePublic = () =>
+    Alert.alert(
+      "Make this notice public?",
+      "Everyone will be able to find it in Notices and search. You can change this later with Edit.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Make public",
+          onPress: async () => {
+            setPublishing(true);
+            try {
+              await noticesService.update(post.id, { visibility: "PUBLIC" });
+              refresh();
+              toast.success("Your notice is now public");
+            } catch (error) {
+              toast.error(apiErrorMessage(error, "Could not update visibility"));
+            } finally {
+              setPublishing(false);
+            }
+          },
+        },
+      ],
+    );
+
   return (
     <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.background }]}>
       <Pressable
@@ -131,6 +160,12 @@ function NoticeRow({
           </Text>
           <View style={styles.rowMeta}>
             <StatusBadge status={post.status} />
+            {linkOnly ? (
+              <View style={[styles.linkBadge, { backgroundColor: colors.primaryLight }]}>
+                <MaterialCommunityIcons name="link-variant" size={11} color={colors.primary} />
+                <Text style={[styles.linkBadgeText, { color: colors.primary }]}>Link only</Text>
+              </View>
+            ) : null}
             <Text style={{ color: colors.textGray, fontSize: 11 }}>
               {expiryText(post.expiresAt)}
             </Text>
@@ -148,6 +183,29 @@ function NoticeRow({
         >
           <Text style={{ color: colors.primary, fontWeight: "700", fontSize: 13 }}>Edit</Text>
         </Pressable>
+      ) : null}
+
+      {canMakePublic ? (
+        <View style={[styles.makePublicBar, { borderTopColor: colors.border }]}>
+          <MaterialCommunityIcons name="link-variant" size={15} color={colors.textGray} />
+          <Text style={[styles.makePublicHint, { color: colors.textGray }]}>
+            Only people with the link can see this
+          </Text>
+          <Pressable
+            onPress={confirmMakePublic}
+            disabled={publishing}
+            style={[styles.makePublicBtn, { backgroundColor: colors.primary }]}
+            hitSlop={6}
+            accessibilityRole="button"
+          >
+            {publishing ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <MaterialCommunityIcons name="earth" size={15} color="#fff" />
+            )}
+            <Text style={styles.makePublicBtnText}>Make public</Text>
+          </Pressable>
+        </View>
       ) : null}
 
       {canEdit ? (
@@ -599,7 +657,7 @@ const styles = StyleSheet.create({
   },
   thumb: { width: 64, height: 64, borderRadius: 8, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   rowTitle: { fontSize: 15, fontWeight: "700" },
-  rowMeta: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  rowMeta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 4 },
   badge: {
     fontSize: 10,
     fontWeight: "800",
@@ -607,6 +665,44 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: 5,
     overflow: "hidden",
+  },
+  linkBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  linkBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  makePublicBar: {
+    width: "100%",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 8,
+    marginTop: 2,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  makePublicHint: {
+    flex: 1,
+    fontSize: 12,
+  },
+  makePublicBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  makePublicBtnText: {
+    color: "#fff",
+    fontSize: 12.5,
+    fontWeight: "700",
   },
   empty: { alignItems: "center", paddingVertical: 28 },
   emptyTitle: { fontSize: 16, fontWeight: "800", marginBottom: 4 },
