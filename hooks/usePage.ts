@@ -6,7 +6,8 @@ export const usePage = (slug: string) => {
     queryKey: ["page", slug],
     queryFn: () => pageService.getPageBySlug(slug),
     enabled: !!slug,
-    staleTime: 10 * 60 * 1000, // 10 minutes (pages don't change often)
+    staleTime: 10 * 60 * 1000, // 10 minutes
     gcTime: 30 * 60 * 1000, // 30 minutes
+    refetchOnMount: "always", // Always pick up CMS text edits instead of serving 30-day persisted cache
   });
 };
