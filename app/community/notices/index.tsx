@@ -46,7 +46,7 @@ function NoticesList({ readOnly }: { readOnly: boolean }) {
       ListHeaderComponent={
         <View>
           <Text style={{ color: colors.textGray, marginBottom: 12 }}>
-            Funerals, memorials, obituaries and other notices.
+            Funerals, memorials, obituaries and other events and notices.
           </Text>
           {!readOnly && (
             <Pressable
@@ -59,7 +59,7 @@ function NoticesList({ readOnly }: { readOnly: boolean }) {
                 marginBottom: 12,
               }}
             >
-              <Text style={{ color: "#fff", fontWeight: "700" }}>Post a notice</Text>
+              <Text style={{ color: "#fff", fontWeight: "700" }}>Post Events & Notices</Text>
             </Pressable>
           )}
           <ChoiceChips options={FILTERS} value={type} onChange={setType} />
