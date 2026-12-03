@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { AUTH_QUERY_KEYS } from "@/hooks/queryKeys";
 import {
   communityService,
@@ -20,6 +21,22 @@ import type {
   SectionKey,
   SectionState,
 } from "@/types/community";
+
+/**
+ * How long notice and lost & found posts count as fresh. The app's default
+ * is 1 hour and the cache survives restarts, so a post an admin suspended or
+ * rejected kept showing for up to an hour. Keep this short.
+ */
+export const COMMUNITY_POST_STALE_MS = 30_000;
+
+/**
+ * True when the server says a post no longer exists for this viewer (ended,
+ * deleted, suspended or rejected). React Query keeps the old data when a
+ * refetch fails, so detail screens must check this instead of `data` alone.
+ */
+export const isPostGone = (error: unknown) =>
+  isAxiosError(error) &&
+  (error.response?.status === 404 || error.response?.status === 410);
 
 /** Which community sections are available. Entry points read this. */
 export const useSections = () =>
@@ -78,6 +95,8 @@ export function useMinePages<T>(
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
+    // Owners should see a suspension or rejection promptly too.
+    staleTime: COMMUNITY_POST_STALE_MS,
   });
 }
 
@@ -97,6 +116,7 @@ export const useNotices = (
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
+    staleTime: COMMUNITY_POST_STALE_MS,
   });
 
 export const useNoticeFormConfig = () =>
@@ -138,6 +158,7 @@ export const useLostFound = (
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled,
+    staleTime: COMMUNITY_POST_STALE_MS,
   });
 
 /** Server-backed title suggestions for the lost & found search header. */
