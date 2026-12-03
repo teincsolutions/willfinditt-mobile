@@ -1,8 +1,8 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -26,6 +26,7 @@ import {
 } from "@/components/community/CommunityCards";
 import { ChatButton } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
+import { COMMUNITY_POST_STALE_MS, isPostGone } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import { noticesService } from "@/services/communityService";
 import { mmkvStorage } from "@/utils/mmkvStorage";
@@ -45,7 +46,17 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
     queryKey: ["community", "notice", id, isAuthenticated],
     queryFn: () => noticesService.get(id),
     retry: false,
+    staleTime: COMMUNITY_POST_STALE_MS,
   });
+  // A failed refetch keeps the old data, so a notice that was suspended,
+  // rejected or deleted would otherwise stay on screen.
+  const gone = isPostGone(query.error);
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (gone) {
+      void queryClient.invalidateQueries({ queryKey: ["community", "notices"] });
+    }
+  }, [gone, queryClient]);
 
   const likeKey = `community:notice:like:${id}`;
   const saveKey = `community:notice:save:${id}`;
@@ -81,7 +92,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
     );
   }
 
-  const post = query.data;
+  const post = gone ? undefined : query.data;
   if (!post) {
     return (
       <View style={[styles.center, { backgroundColor: colors.background }]}>

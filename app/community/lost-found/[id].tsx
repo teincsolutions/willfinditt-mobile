@@ -1,6 +1,7 @@
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { SectionGate } from "@/components/community/SectionGate";
 import { OwnerPostActions } from "@/components/community/OwnerPostActions";
@@ -10,6 +11,7 @@ import {
   ChatButton,
   RevealPhoneButton,
 } from "@/components/community/ContactButtons";
+import { COMMUNITY_POST_STALE_MS, isPostGone } from "@/hooks/useCommunity";
 import { useTheme } from "@/hooks/useTheme";
 import { ShareButton } from "@/components/community/ShareButton";
 import { lostFoundService } from "@/services/communityService";
@@ -21,12 +23,22 @@ function Detail({ readOnly }: { readOnly: boolean }) {
     queryKey: ["community", "lost-found-post", id],
     queryFn: () => lostFoundService.get(id),
     retry: false,
+    staleTime: COMMUNITY_POST_STALE_MS,
   });
+  // A failed refetch keeps the old data, so a post that was suspended,
+  // rejected or deleted would otherwise stay on screen.
+  const gone = isPostGone(query.error);
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (gone) {
+      void queryClient.invalidateQueries({ queryKey: ["community", "lost-found"] });
+    }
+  }, [gone, queryClient]);
 
   if (query.isLoading) {
     return <ActivityIndicator style={{ marginTop: 40 }} color={colors.primary} />;
   }
-  const post = query.data;
+  const post = gone ? undefined : query.data;
   if (!post) {
     return (
       <Text style={{ color: colors.text, textAlign: "center", marginTop: 40 }}>
