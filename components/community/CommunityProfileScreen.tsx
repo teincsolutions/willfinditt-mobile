@@ -536,7 +536,7 @@ export default function CommunityProfileScreen() {
                   onPress={() => router.push("/community/post-notice")}
                   style={[styles.primarySmall, { backgroundColor: colors.primary, marginTop: 12 }]}
                 >
-                  <Text style={{ color: "#fff", fontWeight: "700" }}>Post a notice</Text>
+                  <Text style={{ color: "#fff", fontWeight: "700" }}>Post Events & Notices</Text>
                 </Pressable>
               ) : null}
             </View>

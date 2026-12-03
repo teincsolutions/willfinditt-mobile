@@ -14,7 +14,7 @@ export default function CommunityLayout() {
       <Stack.Screen name="notices/profile/[id]" options={{ title: "Profile" }} />
       <Stack.Screen name="lost-found/index" options={{ title: "Lost & Found" }} />
       <Stack.Screen name="lost-found/[id]" options={{ title: "Lost & Found" }} />
-      <Stack.Screen name="post-notice" options={{ title: "Post a notice" }} />
+      <Stack.Screen name="post-notice" options={{ title: "Post Events & Notices" }} />
       <Stack.Screen name="post-lost-found" options={{ title: "Lost or found" }} />
     </Stack>
   );
