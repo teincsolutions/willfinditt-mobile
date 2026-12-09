@@ -31,7 +31,7 @@ export default function DrawerPromoCard({ onPress }: { onPress?: () => void }) {
         variant="lg"
         style={[{ color: colors.textWhite, textAlign: "center" }]}
       >
-        Click here to open your shop
+        Click here to register your Business/Shop
       </AppText>
 
       <Image

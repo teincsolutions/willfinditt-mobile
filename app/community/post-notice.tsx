@@ -318,7 +318,7 @@ function Flow({ readOnly, onProfileSaved }: { readOnly: boolean; onProfileSaved?
   if (!isAuthenticated) {
     return (
       <Text style={{ color: colors.primary, fontWeight: "700" }} onPress={promptLogin}>
-        Log in to post a notice
+        Log in to post events & notices
       </Text>
     );
   }

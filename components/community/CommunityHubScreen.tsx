@@ -423,8 +423,8 @@ export default function CommunityHubScreen() {
             </Text>
             <Text style={[styles.joinText, { color: colors.textGray }]}>
               {isAuthenticated
-                ? "Post notices, share updates, or find lost items."
-                : "Post notices, share updates, or find lost items."}
+                ? "Post events & notices, share updates, or find lost items."
+                : "Post events & notices, share updates, or find lost items."}
             </Text>
             <View style={styles.joinActions}>
               {isAuthenticated ? (
@@ -689,7 +689,7 @@ export default function CommunityHubScreen() {
                   style={[styles.emptyButton, { backgroundColor: colors.primary }]}
                 >
                   <Text style={{ color: "#fff", fontWeight: "700" }}>
-                    {activeTab === "notices" ? "Post a notice" : "Post lost or found"}
+                    {activeTab === "notices" ? "Post Events & Notices" : "Post lost or found"}
                   </Text>
                 </Pressable>
               ) : null}
