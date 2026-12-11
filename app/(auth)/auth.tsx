@@ -828,6 +828,9 @@ export default function AuthScreen({
             value={values.indentifier}
             onChangeText={handleChange("indentifier")}
             keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
             error={
               touched.indentifier && errors.indentifier
                 ? errors.indentifier
@@ -846,6 +849,8 @@ export default function AuthScreen({
             value={values.password}
             onChangeText={handleChange("password")}
             secure={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
             error={
               touched.password && errors.password ? errors.password : undefined
             }
