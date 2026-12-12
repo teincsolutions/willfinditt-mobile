@@ -15,15 +15,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SectionGate } from "@/components/community/SectionGate";
 import { OwnerPostActions } from "@/components/community/OwnerPostActions";
-import {
-  PhotoCarousel,
-  type CarouselPhoto,
-} from "@/components/community/PhotoCarousel";
-import {
-  ago,
-  noticeCover,
-  noticeTypeLabel,
-} from "@/components/community/CommunityCards";
+import { PostPhotos, type PostPhoto } from "@/components/community/PostPhotos";
+import { ago, noticeTypeLabel } from "@/components/community/CommunityCards";
 import { ChatButton } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { COMMUNITY_POST_STALE_MS, isPostGone } from "@/hooks/useCommunity";
@@ -114,16 +107,19 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
     );
   }
 
-  const cover = noticeCover(post);
   const deceased = post.images.find((image) => image.role === "DECEASED_PHOTO");
   const roleLabel: Record<string, string> = {
     DECEASED_PHOTO: "In loving memory",
-    POSTER: "Funeral poster / obituary",
+    POSTER: deceased ? "Poster / obituary" : "Poster",
   };
-  const photos: CarouselPhoto[] = [
-    ...post.images.filter((image) => image.url === cover),
-    ...post.images.filter((image) => image.url && image.url !== cover),
-  ].map((image) => ({ url: image.url as string, label: roleLabel[image.role] }));
+  // The deceased's photo, then the poster, then the rest.
+  const photos: PostPhoto[] = ["DECEASED_PHOTO", "POSTER", "GALLERY"]
+    .flatMap((role) => post.images.filter((image) => image.role === role && image.url))
+    .map((image) => ({
+      url: image.url as string,
+      label: roleLabel[image.role],
+      main: image.role !== "GALLERY",
+    }));
   const hasDetails = Boolean(post.eventAt || post.venue || post.city);
 
   return (
@@ -190,7 +186,7 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
 
         <OwnerPostActions kind="notice" id={post.id} readOnly={readOnly} />
 
-        <PhotoCarousel photos={photos} aspectRatio={1.12} />
+        <PostPhotos photos={photos} part="top" />
 
         {deceased ? (
           <View style={[styles.memoryChip, { backgroundColor: colors.backgroundGray }]}>
@@ -232,7 +228,8 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
           </View>
         ) : null}
 
-        
+        <PostPhotos photos={photos} part="more" />
+
         <Pressable
           onPress={() =>
             router.push({
