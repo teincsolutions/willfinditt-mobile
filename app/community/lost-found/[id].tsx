@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { SectionGate } from "@/components/community/SectionGate";
 import { OwnerPostActions } from "@/components/community/OwnerPostActions";
-import { PhotoCarousel } from "@/components/community/PhotoCarousel";
+import { PostPhotos } from "@/components/community/PostPhotos";
 import { KindBadge } from "@/components/community/CommunityCards";
 import {
   ChatButton,
@@ -47,6 +47,9 @@ function Detail({ readOnly }: { readOnly: boolean }) {
     );
   }
   const resolved = post.resolved;
+  const photos = post.images
+    .filter((img) => img.url)
+    .map((img) => ({ url: img.url as string }));
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16 }}>
@@ -64,11 +67,7 @@ function Detail({ readOnly }: { readOnly: boolean }) {
       <Text style={[styles.title, { color: colors.text }]}>{post.title}</Text>
       <OwnerPostActions kind="lost" id={post.id} readOnly={readOnly} />
 
-      <PhotoCarousel
-        photos={post.images
-          .filter((img) => img.url)
-          .map((img) => ({ url: img.url as string }))}
-      />
+      <PostPhotos photos={photos} part="top" />
 
       <View style={[styles.box, { borderColor: colors.border }]}>
         {(post.place || post.city) && (
@@ -91,6 +90,8 @@ function Detail({ readOnly }: { readOnly: boolean }) {
       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22, marginBottom: 20 }}>
         {post.body}
       </Text>
+
+      <PostPhotos photos={photos} part="more" />
 
       {resolved ? (
         <Text style={{ color: colors.textGray, marginBottom: 16 }}>
