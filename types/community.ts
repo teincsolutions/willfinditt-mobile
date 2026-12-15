@@ -49,6 +49,26 @@ export interface CommunityImage {
   url: string | null;
 }
 
+/** A field an admin added to a notice type or lost & found category. */
+export type ExtraFieldType = "TEXT" | "NUMBER" | "SELECT" | "DATE" | "YES_NO";
+
+export interface ExtraField {
+  key: string;
+  label: string;
+  type: ExtraFieldType;
+  required: boolean;
+  /** SELECT only. */
+  options: string[];
+}
+
+/** An answer saved on a post. Only on single posts, not in lists. */
+export interface ExtraDetail {
+  key: string;
+  label: string;
+  type: ExtraFieldType;
+  value: string | number | boolean;
+}
+
 /** Key of an admin-managed notice type, e.g. FUNERAL, WEDDING. */
 export type EventType = string;
 export type ImageRole = "DECEASED_PHOTO" | "POSTER" | "GALLERY";
@@ -69,6 +89,7 @@ export interface EventPost {
   updatedAt: string;
   images: (CommunityImage & { role: ImageRole; sortOrder: number })[];
   profile: { id: string; displayName: string; photoUrl: string | null };
+  extraDetails?: ExtraDetail[] | null;
   /** Only on the owner's own posts. */
   status?: "ACTIVE" | "SUSPENDED" | "REJECTED" | "EXPIRED";
 }
@@ -96,6 +117,7 @@ export interface EventFormConfig {
     label: string;
     description?: string | null;
     imageRoles: ImageRole[];
+    extraFields?: ExtraField[];
   }[];
   imageRoles: { value: ImageRole; label: string; max: number }[];
   visibility: {
@@ -116,6 +138,8 @@ export interface EventPostInput extends ListingPeriodInput {
   cityId?: string;
   visibility?: Visibility;
   images?: { role: ImageRole; assetId: string }[];
+  /** Answers to the type's extra fields, by field key. */
+  extraValues?: Record<string, string>;
 }
 
 /** Partial update: fields left out are kept; null clears. */
@@ -149,13 +173,19 @@ export interface LostFoundPost {
   images: (CommunityImage & { sortOrder: number })[];
   hasPhone: boolean;
   city: CityRef | null;
+  extraDetails?: ExtraDetail[] | null;
   /** Only on the owner's own posts. */
   status?: "ACTIVE" | "RESOLVED" | "SUSPENDED" | "REJECTED" | "EXPIRED";
   phone?: string | null;
 }
 
 export interface LostFoundFormConfig {
-  categories: { value: string; label: string; description?: string | null }[];
+  categories: {
+    value: string;
+    label: string;
+    description?: string | null;
+    extraFields?: ExtraField[];
+  }[];
   listing: ListingRules;
   fields: {
     title: FieldRule;
@@ -178,6 +208,8 @@ export interface LostFoundInput extends ListingPeriodInput {
   posterName: string;
   /** Asset ids from /community/media, in display order. */
   images?: string[];
+  /** Answers to the category's extra fields, by field key. */
+  extraValues?: Record<string, string>;
 }
 
 // --- Love & Dating (Phase 2 — matches willfind8-api dating module) ---------

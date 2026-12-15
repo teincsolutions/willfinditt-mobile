@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SectionGate } from "@/components/community/SectionGate";
 import { OwnerPostActions } from "@/components/community/OwnerPostActions";
+import { ExtraDetailsList } from "@/components/community/ExtraFields";
 import { PostPhotos, type PostPhoto } from "@/components/community/PostPhotos";
 import { ago, noticeTypeLabel } from "@/components/community/CommunityCards";
 import { ChatButton } from "@/components/community/ContactButtons";
@@ -227,6 +228,8 @@ function NoticeDetail({ readOnly }: { readOnly: boolean }) {
             ) : null}
           </View>
         ) : null}
+
+        <ExtraDetailsList details={post.extraDetails} />
 
         <PostPhotos photos={photos} part="more" />
 
