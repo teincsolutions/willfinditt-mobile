@@ -111,9 +111,9 @@ export interface EventPostInput extends ListingPeriodInput {
   eventType: EventType;
   title: string;
   body: string;
-  eventAt?: string;
-  venue?: string;
-  cityId?: string;
+  eventAt?: string | null;
+  venue?: string | null;
+  cityId?: string | null;
   visibility?: Visibility;
   images?: { role: ImageRole; assetId: string }[];
 }
@@ -171,10 +171,10 @@ export interface LostFoundInput extends ListingPeriodInput {
   category?: string;
   title: string;
   body: string;
-  place?: string;
-  happenedAt?: string;
-  cityId?: string;
-  phone?: string;
+  place?: string | null;
+  happenedAt?: string | null;
+  cityId?: string | null;
+  phone?: string | null;
   posterName: string;
   /** Asset ids from /community/media, in display order. */
   images?: string[];
