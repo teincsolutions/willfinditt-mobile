@@ -35,7 +35,7 @@ export default function PostChooserScreen() {
     {
       href: "/community/post-notice" as const,
       title: "Post Events & Notices",
-      text: "Funerals, memorials, obituaries and other events and notices.",
+      text: "Weddings, funerals, memorials, obituaries and other events and notices.",
       show: notices,
     },
     {

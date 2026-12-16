@@ -529,7 +529,7 @@ export default function CommunityProfileScreen() {
             <View style={styles.empty}>
               <Text style={[styles.emptyTitle, { color: colors.text }]}>No notices yet</Text>
               <Text style={[styles.text, { color: colors.textGray }]}>
-                Post a funeral, memorial, obituary or other notice.
+                Post a wedding, funeral, memorial, obituary or other event or notice.
               </Text>
               {canEditNotices ? (
                 <Pressable

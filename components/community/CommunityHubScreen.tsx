@@ -674,7 +674,7 @@ export default function CommunityHubScreen() {
               </Text>
               <Text style={[styles.empty, { color: colors.textGray }]}>
                 {activeTab === "notices"
-                  ? "Be the first to post a funeral, memorial or obituary notice."
+                  ? "Be the first to post a wedding, funeral or other event or notice."
                   : "Lost something? Found something? Help it get home."}
               </Text>
               {anyPosting && !readOnly ? (
