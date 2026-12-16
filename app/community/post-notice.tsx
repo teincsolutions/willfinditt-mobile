@@ -28,6 +28,11 @@ import {
   FormField,
   SubmitButton,
 } from "@/components/community/FormField";
+import {
+  ExtraFieldInputs,
+  extraPayload,
+  toExtraValues,
+} from "@/components/community/ExtraFields";
 import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useMyKey, useNoticeFormConfig } from "@/hooks/useCommunity";
@@ -174,10 +179,12 @@ function NoticeForm({
   const [deceased, setDeceased] = useState<UploadedImage[]>(pick("DECEASED_PHOTO"));
   const [poster, setPoster] = useState<UploadedImage[]>(pick("POSTER"));
   const [gallery, setGallery] = useState<UploadedImage[]>(pick("GALLERY"));
+  const [extra, setExtra] = useState(() => toExtraValues(existing?.extraDetails));
   const [busy, setBusy] = useState(false);
 
+  const type = config?.eventTypes.find((t) => t.value === eventType);
   const roles =
-    config?.eventTypes.find((t) => t.value === eventType)?.imageRoles ??
+    type?.imageRoles ??
     existing?.images.map((i) => i.role) ??
     ["POSTER", "GALLERY"];
   const allows = (r: ImageRole) => roles.includes(r);
@@ -199,6 +206,7 @@ function NoticeForm({
         ...as("POSTER", poster),
         ...as("GALLERY", gallery),
       ],
+      extraValues: extraPayload(type?.extraFields, extra),
     };
     try {
       const saved = existing
@@ -209,6 +217,8 @@ function NoticeForm({
       router.replace({ pathname: "/community/notices/[id]", params: { id: saved.id } });
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not save the notice"));
+      // An admin may have just changed this type's fields.
+      queryClient.invalidateQueries({ queryKey: ["community", "notices", "form-config"] });
       setBusy(false);
     }
   };
@@ -248,6 +258,7 @@ function NoticeForm({
         maxLength={config?.fields.venue.max ?? 200}
       />
       <CityPickerField value={city} onChange={setCity} />
+      <ExtraFieldInputs fields={type?.extraFields} values={extra} onChange={setExtra} />
 
       {allows("DECEASED_PHOTO") && (
         <>

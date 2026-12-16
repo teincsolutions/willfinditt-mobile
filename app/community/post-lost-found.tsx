@@ -27,6 +27,11 @@ import {
   FormField,
   SubmitButton,
 } from "@/components/community/FormField";
+import {
+  ExtraFieldInputs,
+  extraPayload,
+  toExtraValues,
+} from "@/components/community/ExtraFields";
 import { promptLogin } from "@/components/community/ContactButtons";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/hooks/useTheme";
@@ -102,6 +107,8 @@ function LostFoundForm({
   const [listing, setListing] = useState<ListingPeriodInput>({
     listingDays: config?.listing.defaultDays ?? 30,
   });
+  const [extra, setExtra] = useState(() => toExtraValues(existing?.extraDetails));
+  const extraFields = config?.categories.find((c) => c.value === category)?.extraFields;
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -121,6 +128,7 @@ function LostFoundForm({
       phone: phone.trim() || undefined,
       posterName: (usingProfile ? profileName : posterName.trim()) ?? "",
       images: images.map((i) => i.assetId),
+      extraValues: extraPayload(extraFields, extra),
     };
     try {
       const saved = existing
@@ -131,6 +139,8 @@ function LostFoundForm({
       router.replace({ pathname: "/community/lost-found/[id]", params: { id: saved.id } });
     } catch (error) {
       toast.error(apiErrorMessage(error, "Could not save the post"));
+      // An admin may have just changed this category's fields.
+      queryClient.invalidateQueries({ queryKey: ["community", "lost-found", "form-config"] });
       setBusy(false);
     }
   };
@@ -178,6 +188,7 @@ function LostFoundForm({
       />
       <DateField label="When (optional)" value={date} onChange={setDate} maximumDate={new Date()} />
       <CityPickerField value={city} onChange={setCity} />
+      <ExtraFieldInputs fields={extraFields} values={extra} onChange={setExtra} />
       <FormField
         label="Phone (optional)"
         hint="Hidden. Logged-in people tap to see it."

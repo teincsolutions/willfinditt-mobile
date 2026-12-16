@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { SectionGate } from "@/components/community/SectionGate";
 import { OwnerPostActions } from "@/components/community/OwnerPostActions";
+import { ExtraDetailsList } from "@/components/community/ExtraFields";
 import { PostPhotos } from "@/components/community/PostPhotos";
 import { KindBadge } from "@/components/community/CommunityCards";
 import {
@@ -90,6 +91,8 @@ function Detail({ readOnly }: { readOnly: boolean }) {
       <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22, marginBottom: 20 }}>
         {post.body}
       </Text>
+
+      <ExtraDetailsList details={post.extraDetails} />
 
       <PostPhotos photos={photos} part="more" />
 
