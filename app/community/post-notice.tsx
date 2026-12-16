@@ -197,9 +197,10 @@ function NoticeForm({
       eventType,
       title: title.trim(),
       body: body.trim(),
-      eventAt: combineDateTime(date, time),
-      venue: venue.trim() || undefined,
-      cityId: city?.id,
+      // null clears a detail on edit; leaving it out would keep the old one.
+      eventAt: combineDateTime(date, time) ?? null,
+      venue: venue.trim() || null,
+      cityId: city?.id ?? null,
       visibility,
       images: [
         ...as("DECEASED_PHOTO", deceased),
