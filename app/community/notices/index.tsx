@@ -46,7 +46,7 @@ function NoticesList({ readOnly }: { readOnly: boolean }) {
       ListHeaderComponent={
         <View>
           <Text style={{ color: colors.textGray, marginBottom: 12 }}>
-            Funerals, memorials, obituaries and other events and notices.
+            Weddings, funerals, memorials, obituaries and other events and notices.
           </Text>
           {!readOnly && (
             <Pressable
