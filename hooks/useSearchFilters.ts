@@ -138,6 +138,8 @@ export const useSearchFilters = () => {
     const updated = {
       ...DEFAULT_FILTERS,
       query: currentFilters.query,
+      // With search words the default order is best match, not newest.
+      sortBy: currentFilters.query ? "relevance" : DEFAULT_FILTERS.sortBy,
     };
     setFiltersState(updated);
   }, [currentFilters, setFiltersState]);
