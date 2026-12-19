@@ -69,6 +69,8 @@ interface AdFormProps {
    */
   autosaveDraft?: boolean;
   draft?: AdCreateDraft | null;
+  /** Called after "Save as Draft" has stored the draft. */
+  onDraftSaved?: () => void;
 }
 
 const conditionOptions = [
@@ -228,6 +230,7 @@ export default function AdForm({
   submitButtonText = "Submit",
   autosaveDraft = false,
   draft = null,
+  onDraftSaved,
 }: AdFormProps) {
   const insets = useSafeAreaInsets();
   const { colors, spacing, radius, icons } = useTheme();
@@ -357,13 +360,20 @@ export default function AdForm({
         (typeof dv.isNegotiable === "boolean" ? dv.isNegotiable : false),
       fieldValues:
         initialData?.fieldValues || draftFieldValues(dv.fieldValues),
-      // Dynamic field values
+      // Dynamic field values. A draft keeps them under their `field_*` keys;
+      // seed those first so they are there before the category fields load.
+      ...(Object.fromEntries(
+        Object.entries(dv)
+          .filter(([key]) => key.startsWith("field_"))
+          .map(([key, value]) => [key, draftStr(value)]),
+      ) as Record<string, string>),
       ...(categoryFields?.reduce(
         (acc, field) => {
           const existingValue = (
             initialData?.fieldValues || draftFieldValues(dv.fieldValues)
           ).find((fv) => fv.categoryFieldId === field.id);
-          acc[`field_${field.id}`] = existingValue?.value || "";
+          const key = `field_${field.id}`;
+          acc[key] = existingValue?.value || draftStr(dv[key]) || "";
           return acc;
         },
         {} as Record<string, string>,
@@ -538,9 +548,20 @@ export default function AdForm({
   };
 
   const handleSaveAsDraft = () => {
-    // Set status to DRAFT and submit
-    formik.setFieldValue("status", "DRAFT");
-    formik.handleSubmit();
+    // Drafts live on this device: the API has no draft adverts and rejects a
+    // create request that carries a status. Save now (no need to wait for the
+    // autosave) and let the user finish later, however little is filled in.
+    const values = formik.values as Record<string, any>;
+    if (!isDraftWorthy(values)) {
+      toast.error("Add some details first, then save your draft");
+      return;
+    }
+    if (!saveAdDraft(values, selectedCategoryId, selectedCityId)) {
+      toast.error("Could not save your draft. Please try again");
+      return;
+    }
+    toast.success("Draft saved on this phone. Open Post Ad to continue");
+    onDraftSaved?.();
   };
 
   // Handle images uploaded from AdImageUploader
@@ -1221,7 +1242,7 @@ export default function AdForm({
                 disabled={isLoading}
                 style={{ flex: 1, height: 50, minWidth: "50%" }}
               />
-              {!initialData && (
+              {!initialData && autosaveDraft && (
                 <TextButton
                   title={"Save as Draft"}
                   onPress={handleSaveAsDraft}

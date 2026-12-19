@@ -136,6 +136,9 @@ export default function CreateAdScreen() {
         key={formKey}
         draft={draft}
         autosaveDraft
+        onDraftSaved={() =>
+          router.canGoBack() ? router.back() : router.replace("/")
+        }
         onSubmit={(data) => handleSubmit(data as CreateAdRequest)}
         isLoading={createMutation.isPending}
         submitButtonText="Create & Submit"

@@ -53,7 +53,7 @@ export function saveAdDraft(
   values: Record<string, any>,
   categoryId: string | null,
   cityId: string | null,
-): void {
+): boolean {
   try {
     // Never persist transient submit state.
     const { status: _status, ...rest } = values;
@@ -67,8 +67,10 @@ export function saveAdDraft(
       values: JSON.parse(JSON.stringify(rest)),
     };
     mmkvStorage.setJSON(DRAFT_KEY, draft);
+    return true;
   } catch {
     // Storage full or unserializable — autosave is best-effort.
+    return false;
   }
 }
 
