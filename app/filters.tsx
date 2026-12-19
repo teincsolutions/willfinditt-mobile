@@ -36,10 +36,12 @@ const conditionOptions = [
 ];
 
 const sortOptions = [
+  { id: "relevance-desc", name: "Best Match", value: "relevance-desc" },
   { id: "createdAt-desc", name: "Newest First", value: "createdAt-desc" },
   { id: "createdAt-asc", name: "Oldest First", value: "createdAt-asc" },
   { id: "price-asc", name: "Price: Low to High", value: "price-asc" },
   { id: "price-desc", name: "Price: High to Low", value: "price-desc" },
+  { id: "views-desc", name: "Most Popular", value: "views-desc" },
   { id: "title-asc", name: "Title: A to Z", value: "title-asc" },
   { id: "title-desc", name: "Title: Z to A", value: "title-desc" },
 ];
@@ -89,9 +91,13 @@ export default function FiltersScreen() {
   });
   const [rangeLimits, setRangeLimits] = useState({ min: 0, max: 100000 });
 
-  // Local state for sort
+  // Local state for sort. With search words the default is best match.
+  const defaultSort = filters?.query ? "relevance-desc" : "createdAt-desc";
+  const savedSort = `${filters?.sortBy}-${filters?.sortOrder || "desc"}`;
   const [selectedSort, setSelectedSort] = useState(
-    `${filters?.sortBy || "createdAt"}-${filters?.sortOrder || "desc"}`
+    sortOptions.some((option) => option.value === savedSort)
+      ? savedSort
+      : defaultSort
   );
 
   // Local state for dynamic field values
@@ -197,7 +203,7 @@ export default function FiltersScreen() {
     clearFilterOptions();
     setSelectedCondition([]);
     setPriceRangeLocal({ low: undefined, high: undefined });
-    setSelectedSort("createdAt-desc");
+    setSelectedSort(defaultSort);
     setDynamicFieldValues({});
   };
 

@@ -80,14 +80,11 @@ export default function SearchScreen() {
     setQuery(suggestion.keyword);
     addRecent(suggestion);
 
-    // Navigate to search results - use categoryId if from suggestion, otherwise fresh search
+    // Search for the suggested title. Passing the suggestion's category would
+    // open that whole category and drop the words that were searched.
     router.push({
       pathname: "/results",
-      params: {
-        query: suggestion.keyword,
-        categoryId: suggestion.categoryId || undefined,
-        fresh: suggestion.categoryId ? undefined : "true",
-      },
+      params: { query: suggestion.keyword, fresh: "true" },
     });
   };
 
@@ -99,11 +96,7 @@ export default function SearchScreen() {
     // Navigate to search results
     router.push({
       pathname: "/results",
-      params: {
-        query: suggestion.keyword,
-        categoryId: suggestion.categoryId || undefined,
-        fresh: suggestion.categoryId ? undefined : "true",
-      },
+      params: { query: suggestion.keyword, fresh: "true" },
     });
   };
 
