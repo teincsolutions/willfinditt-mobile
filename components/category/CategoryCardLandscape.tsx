@@ -1,12 +1,12 @@
 import AppText from "@/components/ui/AppText";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Category } from "@/types";
-import { Image } from "expo-image";
 import { DirectRight } from "iconsax-react-nativejs";
 import React from "react";
 import { Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import AppView from "../ui/AppView";
 import Badge from "../ui/Badge";
+import { ResizedImage } from "../ui/ResizedImage";
 
 interface Props {
   category: Category;
@@ -42,8 +42,9 @@ export default function CategoryCardLandscape({ category, selected, onPress, cou
       ]}
     >
       {/* LEFT ICON IMAGE */}
-      <Image
-        source={{ uri: category.icon || "" }}
+      <ResizedImage
+        uri={category.icon}
+        targetWidth={256}
         style={{
           width: iconSize,
           height: iconSize,
