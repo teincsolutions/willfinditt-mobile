@@ -1,10 +1,11 @@
 import { useTheme } from "@/hooks/useTheme";
 import { Category } from "@/types";
-import { Image, ImageStyle } from "expo-image";
+import type { ImageStyle } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, StyleProp, StyleSheet, ViewStyle } from "react-native";
 import AppText from "../ui/AppText";
 import AppView from "../ui/AppView";
+import { ResizedImage } from "../ui/ResizedImage";
 
 interface CategoryCardCircularProps {
   style?: ImageStyle;
@@ -44,8 +45,9 @@ export function CategoryCardCircular({
             backgroundColor: colors.background,
           }}
         >
-          <Image
-            source={{ uri: category?.icon }}
+          <ResizedImage
+            uri={category?.icon}
+            targetWidth={256}
             style={[
               {
                 width: avatarSize.lg,

@@ -1,7 +1,7 @@
 import AppText from "@/components/ui/AppText";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { HomeBanner } from "@/types";
-import { ImageBackground } from "expo-image";
+import { ResizedImage } from "@/components/ui/ResizedImage";
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -9,6 +9,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  StyleSheet,
   View,
 } from "react-native";
 import { DotPagination } from "./DotPagination";
@@ -73,13 +74,14 @@ export function PromoSlider({ data }: { data: Slide[] }) {
         >
           {data.map((item) => {
             const textColor = item.textColor || "#ffffff";
-            const imageSource = item.imageUrl
-              ? { uri: item.imageUrl }
-              : item.source;
+            const imageUrl = item.imageUrl;
+            // No title means the words are part of the picture, so all of it
+            // must show. Other pictures are backdrops and may be cropped.
+            const isArtwork = !item.title?.trim();
 
             const content = (
               <>
-                {imageSource && item.imageOverlay && (
+                {imageUrl && item.imageOverlay && (
                   <View
                     style={{
                       ...StyleSheetAbsoluteFill,
@@ -170,24 +172,41 @@ export function PromoSlider({ data }: { data: Slide[] }) {
               </>
             );
 
-            if (imageSource) {
+            if (imageUrl) {
               return (
-                <ImageBackground
+                <View
                   key={item.id}
-                  source={imageSource}
                   style={{
                     width,
                     height: 210,
                     justifyContent: "center",
                     paddingHorizontal: spacing.lg,
                     alignItems: "center",
+                    borderRadius: radius.lg,
+                    overflow: "hidden",
                   }}
-                  imageStyle={{ borderRadius: radius.lg }}
-                  placeholder={{ blurhash }}
-                  contentFit="cover"
                 >
+                  {/* Behind artwork this is a blurred copy that fills the
+                      space above and below it. */}
+                  <ResizedImage
+                    uri={imageUrl}
+                    targetWidth={1080}
+                    style={StyleSheet.absoluteFill}
+                    placeholder={{ blurhash }}
+                    contentFit="cover"
+                    blurRadius={isArtwork ? 40 : 0}
+                    accessibilityLabel={item.altText ?? undefined}
+                  />
+                  {isArtwork && (
+                    <ResizedImage
+                      uri={imageUrl}
+                      targetWidth={1080}
+                      style={StyleSheet.absoluteFill}
+                      contentFit="contain"
+                    />
+                  )}
                   {content}
-                </ImageBackground>
+                </View>
               );
             }
 
